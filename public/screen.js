@@ -22,7 +22,7 @@
     document.getElementById('statusTag').innerHTML = ph === 'live'
       ? '<span class="dot pulse"></span> Question LIVE'
       : ph === 'reveal' ? '✓ Answer revealed' : '<span class="dot pulse"></span> Waiting';
-    document.getElementById('board').innerHTML = PQ.leaderboardHTML(s, { limit: 8 });
+    document.getElementById('board').innerHTML = PQ.leaderboardHTML(s, { limit: 9999 });
     if (!s.leaderboard.length) document.getElementById('board').innerHTML = '<div class="empty">Be the first to sign up 👋</div>';
 
     if (!q) {

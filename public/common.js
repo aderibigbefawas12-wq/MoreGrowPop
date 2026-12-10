@@ -64,6 +64,9 @@ window.PQ = (function () {
       } catch (_) {}
     }
     start();
+    // Immediate first render — don't wait for the first SSE event, which may
+    // be delayed or blocked by proxies.
+    call('/api/state').then(s => { applyState(s); onState(s); }).catch(() => {});
     // Safety net: if streaming is blocked by a proxy, polling still keeps everyone in sync.
     const poll = setInterval(async () => {
       try { const s = await call('/api/state'); applyState(s); onState(s); } catch (_) {}

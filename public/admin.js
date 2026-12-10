@@ -2,6 +2,7 @@
 const $ = (id) => document.getElementById(id);
 const esc = PQ.esc;
 let questionType = 'choice';
+let fsStreamStop = null; // stops the SSE listener used by the fullscreen overlay
 
 function showError(msg) { const e = $('error'); if (!e) return; e.textContent = msg; e.classList.add('show'); clearTimeout(showError._t); showError._t = setTimeout(() => e.classList.remove('show'), 5000); }
 
@@ -89,13 +90,62 @@ function renderBoard(s) {
     ? '<h2 style="margin:0">🏆 Live Ranking</h2><span class="tag live"><span class="dot pulse"></span> updating</span>'
     : '<h2 style="margin:0">🏆 Ranking</h2><span class="tag">final</span>';
   board.innerHTML = `<div class="spread" style="margin-bottom:8px">${title}</div>` +
-    s.leaderboard.slice(0, 12).map((p, i) =>
+    s.leaderboard.map((p, i) =>
       `<div class="lbrow ${i < 3 ? 'top' : ''}">
          <div class="rank">${i === 0 ? '🥇' : i === 1 ? '🥈' : i === 2 ? '🥉' : i + 1}</div>
          <div><div class="lbname">${esc(p.name)}</div>
            <div class="lbmeta">${p.correct} correct · ${p.answered} answered</div></div>
          <div class="lbpts">${p.points}<span> pts</span></div>
        </div>`).join('');
+}
+
+/* ---------- fullscreen leaderboard ---------- */
+function renderFullscreen(s) {
+  const host = $('fsBoard');
+  if (!host) return;
+  const isLive = s.question && s.question.status === 'live';
+  $('fsTag').innerHTML = isLive
+    ? '<span class="fs-live-tag"><span class="dot"></span> LIVE</span>'
+    : '<span class="tag">final</span>';
+  $('fsCount').textContent = s.leaderboard.length + ' players';
+  host.innerHTML = s.leaderboard.length
+    ? s.leaderboard.map((p, i) =>
+      `<div class="lbrow ${i < 3 ? 'top' : ''}">
+         <div class="rank">${i === 0 ? '🥇' : i === 1 ? '🥈' : i === 2 ? '🥉' : i + 1}</div>
+         <div><div class="lbname">${esc(p.name)}</div>
+           <div class="lbmeta">${p.correct} correct · ${p.answered} answered</div></div>
+         <div class="lbpts">${p.points}<span> pts</span></div>
+       </div>`).join('')
+    : '<div class="empty">No players yet. Share the live link.</div>';
+}
+
+function openFullscreen() {
+  const overlay = document.createElement('div');
+  overlay.className = 'fs-overlay';
+  overlay.innerHTML =
+    `<div class="fs-header">
+       <div class="fs-title">
+         <h2>🏆 Leaderboard</h2>
+         <span class="fs-count" id="fsCount">0 players</span>
+         <span id="fsTag"></span>
+       </div>
+       <button class="fs-close" id="fsCloseBtn">✕ Close</button>
+     </div>
+     <div class="fs-board" id="fsBoard"></div>`;
+  document.body.appendChild(overlay);
+  $('fsCloseBtn').onclick = closeFullscreen;
+  // Render immediately, then live-update the overlay on every SSE push.
+  PQ.call('/api/state').then(s => renderFullscreen(s)).catch(() => {});
+  if (!fsStreamStop) {
+    fsStreamStop = PQ.connect(() => {
+      PQ.call('/api/state').then(s => { renderFullscreen(s); }).catch(() => {});
+    });
+  }
+}
+function closeFullscreen() {
+  const overlay = document.querySelector('.fs-overlay');
+  if (overlay) overlay.remove();
+  if (fsStreamStop) { fsStreamStop(); fsStreamStop = null; }
 }
 
 function renderHist(s) {
@@ -138,6 +188,8 @@ async function render() {
   renderBoard(s);
   renderHist(s);
   renderQuestion(s.question);
+  // Keep the fullscreen overlay in sync if it's open.
+  if (document.querySelector('.fs-overlay')) renderFullscreen(s);
 }
 
 async function login(e) {
@@ -164,6 +216,7 @@ function renderShell() {
        <div class="topright">
          <span class="tag" id="liveTag">IDLE</span>
          <span class="chip" id="statsChip">—</span>
+         <button class="btn sm ghost" id="fsBtn">⛶ Fullscreen board</button>
          <button class="btn sm ghost" id="logoutBtn">Log out</button>
        </div>
      </div>
@@ -229,6 +282,7 @@ function renderShell() {
   $('closeBtn').onclick = closeQuestion;
   $('resetBtn').onclick = resetScores;
   $('wipeBtn').onclick = wipe;
+  $('fsBtn').onclick = openFullscreen;
   renderLive();
 }
 
