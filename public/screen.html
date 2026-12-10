@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Pop Quiz Live — Projector</title>
+<link rel="stylesheet" href="/styles.css">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+</head>
+<body class="screen">
+<div class="container">
+  <div class="topbar">
+    <a class="brand" href="/"><span class="logo"><span>?</span></span> <span id="brandName">Pop Quiz Live</span></a>
+    <div class="topright">
+      <span class="tag live" id="statusTag"><span class="dot pulse"></span> Waiting</span>
+      <span class="chip"><strong id="playerCount">0</strong> players</span>
+    </div>
+  </div>
+
+  <div class="split" style="grid-template-columns:1.35fr .85fr">
+    <div id="main"></div>
+    <div class="stack">
+      <div class="card"><div class="spread" style="margin-bottom:14px"><h2 style="margin:0">🏆 Leaderboard</h2><span class="tag">Top 8</span></div>
+        <div id="board"></div></div>
+      <div class="card lime"><h3>📱 Playing along?</h3>
+        <div class="joinlink" id="joinLink" style="font-size:1rem">…</div>
+        <div class="hint" style="font-size:.85rem">Sign up once, then keep that tab open. Fast, correct answers win.</div></div>
+    </div>
+  </div>
+
+  <div class="footer" style="font-size:.9rem">Correct = 100 pts · up to +100 speed bonus · rankings update after every question</div>
+</div>
+<script src="/common.js"></script>
+<script src="/screen.js"></script>
+</body>
+</html>

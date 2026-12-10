@@ -1,0 +1,129 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Pop Quiz Live — Host console</title>
+<link rel="stylesheet" href="/styles.css">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+</head>
+<body>
+<div class="container">
+  <div class="topbar">
+    <a class="brand" href="/"><span class="logo"><span>?</span></span> Pop Quiz <span class="muted">Live</span></a>
+    <div class="topright">
+      <span class="tag host">● Host console</span>
+      <a class="btn ghost sm" href="/screen" target="_blank">📽 Projector view ↗</a>
+      <button class="linkbtn" id="logout">log out</button>
+    </div>
+  </div>
+
+  <!-- LOGIN -->
+  <div id="loginView" class="grid" style="align-items:center;max-width:820px;margin:40px auto">
+    <div>
+      <h1>Host<br><span class="grad">control room.</span></h1>
+      <p class="lead">Drop questions, watch the answers roll in, and let the leaderboard do the hype work.</p>
+    </div>
+    <div class="card">
+      <h2>Enter host code</h2>
+      <p class="muted small">Only the person running the quiz gets in here.</p>
+      <div class="error" id="loginErr"></div>
+      <form id="loginForm" style="margin-top:18px">
+        <div class="field"><label for="code">Host code</label>
+          <input type="password" id="code" placeholder="••••••••" required></div>
+        <button class="btn block lg" type="submit">Open console →</button>
+      </form>
+      <div class="hint">Demo code: <kbd>EVENT2026</kbd> — change it with the <kbd>ADMIN_CODE</kbd> environment variable when you go live.</div>
+    </div>
+  </div>
+
+  <!-- CONSOLE -->
+  <div id="console" style="display:none">
+    <div class="spread" style="margin-bottom:18px;flex-wrap:wrap">
+      <div><h1 style="font-size:clamp(1.7rem,3.6vw,2.6rem);margin-bottom:4px"><span id="eventTitle">Event</span> <span class="muted" style="font-weight:500">/ host</span></h1>
+        <div class="muted small" id="joinHint">Players join at this same link on their phones.</div></div>
+      <div class="row"><span class="tag" id="phaseTag">● Waiting</span></div>
+    </div>
+
+    <div class="grid-3" style="margin-bottom:18px">
+      <div class="stat"><div class="n lime" id="statPlayers">0</div><div class="l">Signed-up players</div></div>
+      <div class="stat"><div class="n cyan" id="statQuestions">0</div><div class="l">Questions dropped</div></div>
+      <div class="stat"><div class="n violet" id="statResponses">0</div><div class="l">Answers this round</div></div>
+    </div>
+
+    <div class="split">
+      <!-- COMPOSER -->
+      <div class="card">
+        <div class="spread" style="margin-bottom:16px"><h2 style="margin:0">✍️ Drop a question</h2><span class="tag">Multiple choice</span></div>
+        <div class="error" id="qErr"></div>
+        <form id="questionForm">
+          <div class="field"><label for="qtext">Question</label>
+            <textarea id="qtext" placeholder="e.g. Which planet has the most moons?" maxlength="400" required></textarea></div>
+          <label style="margin-bottom:10px">Answer options <span class="muted">(tick the correct one)</span></label>
+          <div id="optRows">
+            <div class="opt-edit"><input type="radio" name="correct" value="0" checked title="Correct answer"><input type="text" class="opt" data-i="0" placeholder="Option A" maxlength="120" required></div>
+            <div class="opt-edit"><input type="radio" name="correct" value="1" title="Correct answer"><input type="text" class="opt" data-i="1" placeholder="Option B" maxlength="120" required></div>
+            <div class="opt-edit"><input type="radio" name="correct" value="2" title="Correct answer"><input type="text" class="opt" data-i="2" placeholder="Option C" maxlength="120" required></div>
+            <div class="opt-edit"><input type="radio" name="correct" value="3" title="Correct answer"><input type="text" class="opt" data-i="3" placeholder="Option D" maxlength="120" required></div>
+          </div>
+          <div class="field" style="margin-top:16px"><label for="duration">Time to answer (max 60s)</label>
+            <select id="duration">
+              <option value="15">15 seconds — chaos</option>
+              <option value="20">20 seconds</option>
+              <option value="30" selected>30 seconds — balanced</option>
+              <option value="45">45 seconds</option>
+              <option value="60">60 seconds — maximum</option>
+            </select></div>
+          <button class="btn block lg" type="submit" id="pushBtn">🚀 Push question live</button>
+          <div class="hint">Everyone who signed up sees it instantly. Results and points appear when the timer ends or you close it.</div>
+        </form>
+      </div>
+
+      <!-- LIVE PANEL -->
+      <div class="stack">
+        <div class="card lime" id="livePanel"></div>
+        <div class="card">
+          <div class="spread" style="margin-bottom:10px"><h3 style="margin:0">🔗 Live join link</h3><span class="tag">Send to players</span></div>
+          <div class="joinlink" id="joinLink">…</div>
+          <div class="row" style="margin-top:12px;gap:8px">
+            <button class="btn lg" id="genLink">🎯 Generate live link</button>
+            <button class="btn ghost sm" id="copyLink">Copy</button>
+          </div>
+          <div class="hint" id="linkHint">Click <strong>Generate live link</strong> to get the sign-up URL, then send it to everyone. They sign up once and keep that tab open to play.</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="section-title"><h2>🏆 Leaderboard</h2><span class="tag">Auto-updates</span></div>
+    <div class="card" id="board"></div>
+
+    <div class="section-title"><h2>📜 Question history</h2></div>
+    <div class="card"><div class="hist" id="history"></div></div>
+
+    <div class="section-title"><h2>⚙️ Event settings</h2></div>
+    <div class="grid">
+      <div class="card">
+        <h3>Event name</h3>
+        <div class="row"><input type="text" id="eventNameInput" placeholder="e.g. Annual Team Night" maxlength="60" style="flex:1;min-width:180px">
+          <button class="btn sm" id="saveEvent">Save</button></div>
+        <div class="hint">Shown on every player's screen and the projector view.</div>
+      </div>
+      <div class="card danger">
+        <h3>Danger zone</h3>
+        <p class="muted small">Clear all questions and points but keep the player accounts, or wipe everything for a fresh event.</p>
+        <div class="row">
+          <button class="btn ghost sm" id="resetBtn">Reset scores</button>
+          <button class="btn ghost sm" id="wipeBtn" style="color:var(--coral)">Wipe everything</button>
+        </div>
+        <div class="hint" id="settingsHint"></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="footer">Pop Quiz Live · host console · data is saved in <kbd>data/db.json</kbd></div>
+</div>
+<script src="/common.js"></script>
+<script src="/intro.js"></script>
+<script src="/admin.js"></script>
+</body>
+</html>

@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Pop Quiz Live — Join</title>
+<link rel="stylesheet" href="/styles.css">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+</head>
+<body>
+<div class="container narrow">
+  <div class="topbar">
+    <span class="brand"><span class="logo"><span>?</span></span> Pop Quiz <span class="muted">Live</span></span>
+    <a class="linkbtn" href="/admin">Host?</a>
+  </div>
+
+  <div class="hero">
+    <div class="tag live"><span class="dot pulse"></span> Live pop-up quiz</div>
+    <h1><span class="grad">Pop Quiz</span><br>Live.</h1>
+    <p class="lead" style="margin:14px auto 0">A question drops, you race the clock, you climb the board. Sign up once and you're in for the whole night.</p>
+    <div class="row" style="justify-content:center;gap:10px;margin-top:20px;flex-wrap:wrap">
+      <span class="chip"><strong id="eventName">the event</strong></span>
+      <span class="chip"><strong id="statPlayers">0</strong> players in</span>
+      <span class="chip"><strong id="statQuestions">0</strong> questions</span>
+      <span class="chip"><strong id="statStatus">Waiting</strong></span>
+    </div>
+  </div>
+
+  <div class="card" id="authCard">
+    <a class="notice" id="resume" href="/play" style="display:none;margin-bottom:16px;text-align:center;font-weight:750">✅ You're already signed in — back to your board →</a>
+    <div class="tabs">
+      <button class="tab active" data-tab="join">Sign up</button>
+      <button class="tab" data-tab="login">Log in</button>
+    </div>
+
+    <div class="error" id="err"></div>
+
+    <form id="joinForm" autocomplete="off">
+      <div class="field"><label for="jname">Display name</label>
+        <input type="text" id="jname" placeholder="e.g. Amina" maxlength="40" required></div>
+      <div class="field"><label for="jcontact">Email or phone</label>
+        <input type="text" id="jcontact" placeholder="e.g. amina@email.com or 08012345678" maxlength="80" required></div>
+      <div class="field"><label for="jteam">Table / team (optional)</label>
+        <input type="text" id="jteam" placeholder="e.g. Table 4" maxlength="40"></div>
+      <div class="field"><label for="jpin">4-digit PIN</label>
+        <input type="password" id="jpin" inputmode="numeric" pattern="\d{4}" maxlength="4" placeholder="••••" required></div>
+      <button class="btn block lg" type="submit">Join the quiz →</button>
+    </form>
+
+    <form id="loginForm" autocomplete="off" style="display:none">
+      <div class="field"><label for="lcontact">Email or phone</label>
+        <input type="text" id="lcontact" placeholder="e.g. amina@email.com" maxlength="80" required></div>
+      <div class="field"><label for="lpin">Your 4-digit PIN</label>
+        <input type="password" id="lpin" inputmode="numeric" pattern="\d{4}" maxlength="4" placeholder="••••" required></div>
+      <button class="btn block lg" type="submit">Let me in →</button>
+    </form>
+
+    <div class="hint" style="margin-top:18px">
+      Your board is private — you only ever see your own rank and marks, never other players.
+    </div>
+  </div>
+
+  <div class="footer">Marks for a correct answer: <strong>10</strong> (0–5s) · <strong>5</strong> (5–15s) · <strong>2</strong> (15–30s) · <strong>1</strong> (30–60s). Max 60 seconds.</div>
+</div>
+<script src="/common.js"></script>
+<script src="/intro.js"></script>
+<script src="/landing.js"></script>
+</body>
+</html>

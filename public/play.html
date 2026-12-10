@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Pop Quiz Live — Your board</title>
+<link rel="stylesheet" href="/styles.css">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+</head>
+<body>
+<div class="container narrow">
+  <div class="topbar">
+    <a class="brand" href="/"><span class="logo"><span>?</span></span> Pop Quiz <span class="muted">Live</span></a>
+    <div class="topright">
+      <span class="chip" id="meChip">…</span>
+      <button class="linkbtn" id="logout">log out</button>
+    </div>
+  </div>
+
+  <div id="view"></div>
+
+  <!-- ONLY the player's own board — never anyone else's points or rank. -->
+  <div class="section-title"><h2>🏁 Your board</h2><span class="tag" id="boardTag">Personal</span></div>
+  <div class="card" id="board"></div>
+
+  <div class="footer">Correct answer: 10 marks (0–5s) · 5 marks (5–15s) · 2 marks (15–30s) · 1 mark (30–60s). Max 60 seconds.</div>
+</div>
+<script src="/common.js"></script>
+<script src="/intro.js"></script>
+<script src="/play.js"></script>
+</body>
+</html>
