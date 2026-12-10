@@ -29,35 +29,20 @@
 
       <div class="card" style="margin-top:18px">
         <a class="notice" id="resume" href="/play" style="display:none;margin-bottom:16px;text-align:center;font-weight:750">✅ You're already signed in — back to your board →</a>
-        <div class="tabs">
-          <button class="tab active" data-tab="join">Sign up</button>
-          <button class="tab" data-tab="login">Log in</button>
-        </div>
-
         <div class="error" id="err"></div>
 
         <form id="joinForm" autocomplete="off">
-          <div class="field"><label for="jname">Display name</label>
-            <input type="text" id="jname" placeholder="e.g. Amina" maxlength="40" required></div>
           <div class="field"><label for="jcontact">Email or phone</label>
             <input type="text" id="jcontact" placeholder="e.g. amina@email.com or 08012345678" maxlength="80" required></div>
+          <div class="field"><label for="jname">Display name (optional)</label>
+            <input type="text" id="jname" placeholder="e.g. Amina — leave blank and we'll assign one" maxlength="40"></div>
           <div class="field"><label for="jteam">Table / team (optional)</label>
             <input type="text" id="jteam" placeholder="e.g. Table 4" maxlength="40"></div>
-          <div class="field"><label for="jpin">4-digit PIN</label>
-            <input type="password" id="jpin" inputmode="numeric" pattern="\d{4}" maxlength="4" placeholder="••••" required></div>
-          <button class="btn block lg" type="submit">Join the quiz →</button>
-        </form>
-
-        <form id="loginForm" autocomplete="off" style="display:none">
-          <div class="field"><label for="lcontact">Email or phone</label>
-            <input type="text" id="lcontact" placeholder="e.g. amina@email.com" maxlength="80" required></div>
-          <div class="field"><label for="lpin">Your 4-digit PIN</label>
-            <input type="password" id="lpin" inputmode="numeric" pattern="\d{4}" maxlength="4" placeholder="••••" required></div>
-          <button class="btn block lg" type="submit">Let me in →</button>
+          <button class="btn block lg" type="submit">Enter the quiz →</button>
         </form>
 
         <div class="hint" style="margin-top:16px">
-          Your board is private — you only ever see your own rank and marks, never other players.
+          Just enter your email or phone — that's all it takes. Returning players are signed in automatically, and new players are set up instantly. Your board is private: you only ever see your own rank and marks.
         </div>
       </div>
     </div>

@@ -8,52 +8,40 @@ function overlay(html) {
   document.body.innerHTML = `<div class="app"><div class="card" style="width:min(460px,94vw);margin:auto">${html}</div></div>`;
 }
 
-/* ---------- sign up / login ---------- */
-function nameForm(mode, msg) {
+/* ---------- join / enter (unified — email only, no PIN) ---------- */
+function nameForm(msg) {
   overlay(`<div class="row" style="justify-content:center;margin-bottom:12px"><span class="logo"><span>M</span></span></div>
     <h2 class="center">MoreGrow Pop Quiz</h2>
-    <p class="lead center small">${esc(msg || (mode === 'login' ? 'Welcome back.' : 'Join the quiz in seconds.'))}</p>
+    <p class="lead center small">${esc(msg || 'Enter your email or phone to join.')}</p>
     <form id="authForm">
-      ${mode === 'login' ? '' : '<div class="field"><label>Name</label><input type="text" id="fName" placeholder="Your name" maxlength="24"></div>'}
-      <div class="field"><label>${mode === 'login' ? 'Email / phone' : 'Email or phone'}</label>
-        <input type="text" id="fContact" placeholder="e.g. you@email.com" autocomplete="off"></div>
-      <div class="field"><label>PIN</label>
-        <input type="password" id="fPin" placeholder="4 digits" maxlength="4" inputmode="numeric"></div>
+      <div class="field"><label>Email or phone</label>
+        <input type="text" id="fContact" placeholder="e.g. amina@email.com" autocomplete="off"></div>
+      <div class="field"><label>Display name (optional)</label>
+        <input type="text" id="fName" placeholder="Leave blank — we'll assign one" maxlength="24"></div>
       <div id="error" class="error"></div>
-      <button class="btn block" type="submit">${mode === 'login' ? 'Log in' : 'Sign up & join'}</button>
+      <button class="btn block" type="submit">Enter the quiz →</button>
     </form>
-    <p class="hint center">${mode === 'login'
-      ? 'No account? <a href="#" id="toSignup" style="color:var(--cyan)">Sign up instead</a>'
-      : 'Already registered? <a href="#" id="toLogin" style="color:var(--cyan)">Log in instead</a>'}</p>`);
-  const toggle = mode === 'login' ? 'toSignup' : 'toLogin';
-  $(toggle).onclick = (e) => { e.preventDefault(); nameForm(mode === 'login' ? 'signup' : 'login'); };
+    <p class="hint center">Returning players are signed in automatically. No PIN needed.</p>`);
   $('authForm').onsubmit = async (e) => {
     e.preventDefault();
-    const payload = { contact: $('fContact').value.trim(), pin: $('fPin').value.trim() };
-    if (mode === 'signup') {
-      payload.name = $('fName').value.trim();
-      if (payload.name.length < 2) { showError('Enter your name (at least 2 characters).'); return; }
-    }
-    if (payload.contact.length < 3) { showError('Enter an email or phone number.'); return; }
-    if (!/^\d{4}$/.test(payload.pin)) { showError('PIN must be exactly 4 digits.'); return; }
+    const payload = {
+      contact: $('fContact').value.trim(),
+      name: $('fName').value.trim()
+    };
+    if (payload.contact.length < 3) { showError('Enter your email or phone number.'); return; }
     try {
-      const path = mode === 'login' ? '/api/login' : '/api/register';
-      const res = await PQ.call(path, 'POST', payload);
+      const res = await PQ.call('/api/join', 'POST', payload);
       PQ.setToken(res.token, 'player');
       sessionStorage.setItem('mgpq_player', '1');
-      await render();
+      // Full setup: fetch state, build the shell, connect the live stream.
+      const s = await PQ.call('/api/state').catch(() => null);
+      if (s && s.me) { ST.last = s; ST.q = s.question; renderShell(); PQ.connect(applyState); render(); }
+      else { showError('Could not load your board. Please try again.'); }
     } catch (err) {
       showError(err.message);
-      // If sign-up says the email is already registered, jump to login mode
-      // and pre-fill the email so the player isn't stuck.
-      if (mode === 'signup' && /already registered/i.test(err.message)) {
-        const contact = payload.contact;
-        setTimeout(() => nameForm('login', 'Welcome back — enter your PIN to continue.'), 1200);
-        setTimeout(() => { const c = $('fContact'); if (c) { c.value = contact; } }, 1300);
-      }
     }
   };
-  setTimeout(() => { (mode === 'login' ? $('fContact') : $('fName')).focus(); }, 50);
+  setTimeout(() => { $('fContact').focus(); }, 50);
 }
 
 /* ---------- shell ---------- */
@@ -305,10 +293,10 @@ function applyState(s) {
 }
 
 async function render() {
-  if (!PQ.getToken()) { nameForm('signup'); return; }
+  if (!PQ.getToken()) { nameForm(); return; }
   try {
     const s = await PQ.call('/api/state');
-    if (!s.me) { PQ.clearToken(); nameForm('signup', 'Your session ended. Please join again.'); return; }
+    if (!s.me) { PQ.clearToken(); nameForm('Your session ended. Please join again.'); return; }
     applyState(s);
   } catch (err) { /* transient */ }
 }
@@ -326,6 +314,6 @@ async function init() {
     PQ.clearToken();
   }
   sessionStorage.setItem('mgpq_player', '1');
-  nameForm('signup');
+  nameForm();
 }
 document.addEventListener('DOMContentLoaded', init);

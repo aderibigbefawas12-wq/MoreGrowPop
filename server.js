@@ -376,6 +376,32 @@ async function api(req, res, url) {
     return send(res, 200, { token: player.token, role: 'player', name: player.name });
   }
 
+  // Unified join: enter your email/phone and you're in.
+  // Existing account → log in instantly. No account → create one on the spot
+  // with a random PIN (player never needs to remember it).
+  if (p === '/api/join' && req.method === 'POST') {
+    const contact = String(b.contact || '').trim().toLowerCase().slice(0, 80);
+    const name = String(b.name || '').trim().slice(0, 40);
+    if (contact.length < 3) fail('Please enter your email or phone number.');
+    const existing = playerByContact.get(contact);
+    if (existing) {
+      return send(res, 200, { token: existing.token, role: 'player', name: existing.name, isNew: false });
+    }
+    // New player — create the account with a random PIN they never need.
+    const finalName = name.length >= 2 ? name : ('Player ' + Math.floor(1000 + Math.random() * 9000));
+    const player = {
+      id: uid(), token: tok(), name: finalName, contact,
+      pin: String(Math.floor(1000 + Math.random() * 9000)),
+      team: String(b.team || '').trim().slice(0, 40),
+      createdAt: Date.now()
+    };
+    db.players.push(player);
+    playerByToken.set(player.token, player);
+    playerByContact.set(player.contact, player);
+    commit();
+    return send(res, 200, { token: player.token, role: 'player', name: player.name, isNew: true });
+  }
+
   if (p === '/api/admin/login' && req.method === 'POST') {
     if (String(b.code || '').trim() !== ADMIN_CODE) fail('Incorrect host code.', 401);
     if (!db.adminToken) { db.adminToken = tok(); saveDebounced(); }
