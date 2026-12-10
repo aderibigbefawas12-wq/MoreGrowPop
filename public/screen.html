@@ -8,16 +8,15 @@
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
 </head>
 <body class="screen">
-<div class="container">
+<div class="app">
   <div class="topbar">
-    <a class="brand" href="/"><span class="logo"><span>?</span></span> <span id="brandName">Pop Quiz Live</span></a>
+    <div class="brand"><span class="logo"><span>?</span></span><b>MoreGrow Pop Quiz</b></div>
     <div class="topright">
       <span class="tag live" id="statusTag"><span class="dot pulse"></span> Waiting</span>
       <span class="chip"><strong id="playerCount">0</strong> players</span>
     </div>
   </div>
-
-  <div class="split" style="grid-template-columns:1.35fr .85fr">
+  <div class="main" style="display:grid;grid-template-columns:1.35fr .85fr;gap:10px;align-items:start">
     <div id="main"></div>
     <div class="stack">
       <div class="card"><div class="spread" style="margin-bottom:14px"><h2 style="margin:0">🏆 Leaderboard</h2><span class="tag">Top 8</span></div>
@@ -27,10 +26,10 @@
         <div class="hint" style="font-size:.85rem">Sign up once, then keep that tab open. Fast, correct answers win.</div></div>
     </div>
   </div>
-
-  <div class="footer" style="font-size:.9rem">Correct = 100 pts · up to +100 speed bonus · rankings update after every question</div>
+  <div class="footer" style="font-size:.85rem">Correct = 10 pts · first 5s +5 · 5–15s +2 · max 30s per question</div>
 </div>
 <script src="/common.js"></script>
+<script src="/intro.js"></script>
 <script src="/screen.js"></script>
 </body>
 </html>

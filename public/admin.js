@@ -1,184 +1,270 @@
-(function () {
-  const $ = id => document.getElementById(id);
-  const S = { latest: null, busy: false };
-  const LETTERS = ['A', 'B', 'C', 'D'];
+/* Host / admin console — uses shared PQ helpers (token auth, SSE) */
+const $ = (id) => document.getElementById(id);
+const esc = PQ.esc;
+let questionType = 'choice';
 
-  function joinURL() {
-    return location.origin + '/';
+function showError(msg) { const e = $('error'); if (!e) return; e.textContent = msg; e.classList.add('show'); clearTimeout(showError._t); showError._t = setTimeout(() => e.classList.remove('show'), 5000); }
+
+/* ---------------- question form ---------------- */
+function setQuestionType(t) {
+  questionType = t;
+  $('optsWrap').style.display = t === 'choice' ? '' : 'none';
+  $('textWrap').style.display = t === 'text' ? '' : 'none';
+  document.querySelectorAll('#typeToggle button').forEach(b =>
+    b.classList.toggle('active', b.dataset.type === t));
+}
+function readForm() {
+  const text = $('q1-text').value.trim();
+  if (text.length < 5) return { error: 'Write a question first.' };
+  if (questionType === 'choice') {
+    const options = ['q1', 'q2', 'q3', 'q4'].map(id => $(id).value.trim());
+    if (options.length !== 4 || options.some(o => !o)) return { error: 'Fill in all four answer options.' };
+    const radios = document.querySelectorAll('input[name="correct"]');
+    const correctIndex = [...radios].findIndex(r => r.checked);
+    if (correctIndex < 0) return { error: 'Pick the correct option.' };
+    return { text, type: 'choice', options, correctIndex };
   }
-  function flash(msg) { $('linkHint').innerHTML = msg; }
+  const correctAnswer = $('correctAnswer').value.trim();
+  if (!correctAnswer) return { error: 'Enter the correct answer for a typed-answer question.' };
+  return { text, type: 'text', correctAnswer };
+}
+async function submitQuestion(e) {
+  e.preventDefault();
+  const f = readForm();
+  if (f.error) { showError(f.error); return; }
+  $('submitBtn').disabled = true;
+  try {
+    await PQ.call('/api/admin/question', 'POST', f);
+    clearForm();
+    render();
+  } catch (err) { showError(err.message); }
+  finally { $('submitBtn').disabled = false; }
+}
+function clearForm() {
+  $('q1-text').value = '';
+  ['q1', 'q2', 'q3', 'q4'].forEach(id => $(id).value = '');
+  document.querySelectorAll('input[name="correct"]').forEach(r => { r.checked = false; });
+  $('correctAnswer').value = '';
+}
 
-  $('joinLink').textContent = joinURL();
-  $('genLink').addEventListener('click', () => {
-    $('joinLink').textContent = joinURL();
-    flash(`✅ Live link ready — send it out. <strong>${joinURL()}</strong>`);
-  });
-  $('copyLink').addEventListener('click', async () => {
-    try {
-      await navigator.clipboard.writeText(joinURL());
-      $('copyLink').textContent = 'Copied! ✓';
-      setTimeout(() => $('copyLink').textContent = 'Copy', 1800);
-      flash('✅ Link copied to clipboard — paste it anywhere.');
-    } catch (_) {
-      flash('👆 Select the link above and copy it manually.');
-    }
-  });
-
-  $('logout').addEventListener('click', () => { PQ.clearToken(); location.reload(); });
-
-  function enterConsole(s) {
-    $('loginView').style.display = 'none';
-    $('console').style.display = 'block';
-    render(s);
+/* ---------------- shell ---------------- */
+function renderQuestion(q) {
+  const card = $('questionCard');
+  if (!q) { card.innerHTML = '<h2 class="muted">Nothing live right now.</h2>'; return; }
+  const live = q.status === 'live';
+  let ans = '';
+  if (q.type === 'choice') {
+    const dist = q.distribution || [0, 0, 0, 0];
+    ans = '<div class="dist">' + (q.options || []).map((o, i) => {
+      const pct = dist[i] || 0;
+      const p = q.totalPlayers ? Math.round((pct / q.totalPlayers) * 100) : 0;
+      const isRight = i === q.correctIndex;
+      return `<div class="distrow"><b>${String.fromCharCode(65 + i)}</b>
+        <div class="distbar"><i class="${isRight ? 'right' : ''}" style="width:${p}%"></i></div>
+        <span class="mono">${p}%</span></div>`;
+    }).join('') + '</div>';
+  } else {
+    ans = `<div class="notice">Correct answer: <b>${esc(q.correctAnswer)}</b></div>
+      <div class="hint">${q.correctCount || 0} of ${q.responseCount || 0} players answered correctly.</div>`;
   }
+  card.innerHTML =
+    `<div class="spread">
+       <h2>${live ? 'Live question' : 'Question closed'} <span class="pill ${live ? 'live' : 'done'}">${q.status}</span></h2>
+       <button class="btn sm ghost" id="clearQ">Clear</button>
+     </div>
+     <div class="divider"></div>
+     <div class="qnum">Question ${q.number} · ${q.type === 'choice' ? 'Choice' : 'Typed answer'}</div>
+     <p class="qtext">${esc(q.text)}</p>
+     ${ans}
+     <div class="hint">${live ? 'Players are answering. Close to reveal results & score.' : 'Closed — results and scoring are final.'}</div>`;
+  $('clearQ').onclick = () => { $('questionCard').innerHTML = '<h2 class="muted">Nothing live right now.</h2>'; };
+}
 
-  /* ---------------------------------------------------------- login */
-  $('loginForm').addEventListener('submit', async e => {
-    e.preventDefault();
-    const btn = e.target.querySelector('button');
-    btn.disabled = true; btn.textContent = 'Checking…';
-    try {
-      const r = await PQ.call('/api/admin/login', 'POST', { code: $('code').value.trim() });
-      PQ.setToken(r.token, 'admin');
-      const s = await PQ.call('/api/state');
-      PQ.applyState(s);
-      enterConsole(s);
-      PQ.connect(render);
-    } catch (err) {
-      PQ.showError($('loginErr'), err.message);
-      btn.disabled = false; btn.textContent = 'Open console →';
-    }
-  });
+function renderBoard(s) {
+  const board = $('board');
+  if (!s.leaderboard.length) { board.innerHTML = '<div class="empty">No players yet. Share the live link.</div>'; return; }
+  board.innerHTML = s.leaderboard.slice(0, 12).map((p, i) =>
+    `<div class="lbrow">
+       <div class="rank">${i + 1}</div>
+       <div><div class="lbname">${esc(p.name)}</div>
+         <div class="lbmeta">${p.correct} correct · ${p.answered} answered</div></div>
+       <div class="lbpts">${p.points}<span> pts</span></div>
+     </div>`).join('');
+}
 
-  (async function boot() {
-    // Play the branded intro, then show the console (or the login screen).
-    await PQ.intro();
-    if (PQ.use('admin')) {
-      try {
-        const s = await PQ.call('/api/state');
-        if (s.role === 'admin') { PQ.applyState(s); enterConsole(s); PQ.connect(render); return; }
-      } catch (_) {}
-      PQ.clearToken();
-    }
-  })();
+function renderHist(s) {
+  const hist = $('hist');
+  const rows = s.admin.history;
+  if (!rows.length) { hist.innerHTML = '<div class="empty">No questions yet.</div>'; return; }
+  $('qCount').textContent = rows.length + ' total';
+  hist.innerHTML = rows.map(q =>
+    `<div class="histrow">
+       <span class="t">Q${q.number} · ${esc(q.text)}</span>
+       <span class="pill ${q.status === 'live' ? 'live' : 'done'}">${q.status === 'live' ? 'live' : 'closed'}</span>
+     </div>`).join('');
+}
 
-  /* ------------------------------------------------------- live panel */
-  function livePanel(s) {
-    const q = s.question;
-    if (!q) return `<h2 style="margin-bottom:8px">💤 Nothing live yet</h2>
-      <p class="muted small">Write a question on the left and hit <strong>Push question live</strong>. Every signed-up player gets it at the same moment.</p>
-      <div class="divider"></div>
-      <div class="row small muted"><span>✅ ${s.totalPlayers} players ready</span><span>·</span><span>🏁 ${s.totalQuestions} questions so far</span></div>`;
+function renderLive() {
+  const url = `${location.origin}/`;
+  $('liveLinkBox').innerHTML = `<label>Live player link</label>
+    <div class="joinlink">${esc(url)}</div>
+    <button class="btn sm block" id="copyBtn" style="margin-top:8px">Copy link</button>
+    <div class="hint">Players join through this link and see only their own board.</div>`;
+  $('copyBtn').onclick = () => {
+    navigator.clipboard.writeText(url).then(() => {
+      const b = $('copyBtn'); b.textContent = 'Copied!';
+      setTimeout(() => b.textContent = 'Copy link', 1500);
+    }).catch(() => showError('Copy failed — select and copy the link above.'));
+  };
+}
 
-    const ph = PQ.phase(s);
-    const live = ph === 'live' || ph === 'timeup';
-    const pct = s.totalPlayers ? Math.round(q.responseCount / s.totalPlayers * 100) : 0;
-    const secs = PQ.remaining(s) / 1000;
+function renderStats(s) {
+  $('statsChip').innerHTML = `<strong>${s.totalPlayers}</strong> players · <strong>${s.totalQuestions}</strong> questions`;
+  const tag = $('liveTag');
+  const live = s.question && s.question.status === 'live';
+  tag.textContent = live ? 'LIVE' : (s.question ? 'CLOSED' : 'IDLE');
+  tag.className = 'tag' + (live ? ' live' : '');
+}
 
-    let body = `<div class="spread" style="align-items:flex-start">
-        <div><div class="qnum">Question ${q.number} · ${live ? 'LIVE' : 'REVEALED'}</div>
-        <div style="font-size:1.2rem;font-weight:800;letter-spacing:-.03em;margin-top:6px">${PQ.esc(q.text)}</div></div>
-        ${live ? PQ.ring(secs, q.durationSec) : '<span class="tag" style="background:var(--green);color:#062015;border-color:transparent">✓ Revealed</span>'}
-      </div>`;
+async function render() {
+  const s = await PQ.call('/api/state');
+  renderStats(s);
+  renderBoard(s);
+  renderHist(s);
+  renderQuestion(s.question);
+}
 
-    if (live) {
-      body += `<div class="spread small" style="margin-top:18px"><strong>${q.responseCount} / ${s.totalPlayers} answered</strong><span class="muted">${pct}% in</span></div>
-        <div class="bar-track"><div class="bar-fill" id="adminBar" style="width:${pct}%"></div></div>`;
-      const dist = q.distribution || [0, 0, 0, 0];
-      const max = Math.max(1, ...dist);
-      body += `<div class="dist">` + q.options.map((o, i) => `
-        <div class="distrow"><span class="muted mono">${LETTERS[i]}</span>
-          <div class="distbar"><i class="${i === q.correctIndex ? 'right' : ''}" style="width:${dist[i] / max * 100}%"></i></div>
-          <span class="mono">${dist[i]}</span></div>`).join('') + `</div>`;
-      body += `<button class="btn coral block" id="closeBtn" style="margin-top:20px">Reveal answer now</button>
-        <div class="hint">Or let the timer run out — it closes automatically. Points are added the moment a question closes.</div>`;
-    } else {
-      body += `<div class="divider"></div>
-        <div class="result good" style="padding:16px;margin-bottom:12px">
-          <div class="tiny muted" style="text-transform:uppercase;letter-spacing:.1em">Correct answer</div>
-          <div style="font-size:1.2rem;font-weight:850;color:var(--green)">${LETTERS[q.correctIndex]} — ${PQ.esc(q.options[q.correctIndex])}</div>
-        </div>
-        <div class="row small muted" style="justify-content:center">
-          <span>${q.responseCount} answered</span><span>·</span><span>${q.correctCount} correct</span>${q.autoClosed ? '<span>·</span><span>timer ended it</span>' : ''}
-        </div>
-        <div class="notice" style="margin-top:16px;text-align:center">The leaderboard has updated. Ready for the next one? 👈</div>`;
-    }
-    return body;
+async function login(e) {
+  e.preventDefault();
+  const code = $('adminCode').value.trim();
+  if (!code) { showError('Enter your host code.'); return; }
+  try {
+    const res = await PQ.call('/api/admin/login', 'POST', { code });
+    PQ.setToken(res.token, 'admin');
+    sessionStorage.setItem('mgpq_admin', '1');
+    await render();
+    renderShell();
+    connectStream();
+  } catch (err) { showError(err.message); }
+}
+
+function renderShell() {
+  const root = $('app');
+  root.innerHTML =
+    `<div class="topbar">
+       <div class="brand"><span class="logo"><span>M</span></span><b>MoreGrow Pop Quiz</b><span class="tag host">Host Console</span></div>
+       <div class="topright">
+         <span class="tag" id="liveTag">IDLE</span>
+         <span class="chip" id="statsChip">—</span>
+         <button class="btn sm ghost" id="logoutBtn">Log out</button>
+       </div>
+     </div>
+     <div class="main">
+       <div class="split">
+         <div class="stack">
+           <div class="card lime">
+             <div class="section-title"><h2>New Question</h2></div>
+             <div class="divider"></div>
+             <div class="type-toggle" id="typeToggle">
+               <button data-type="choice" class="active">Choice (4 options)</button>
+               <button data-type="text">Typed answer</button>
+             </div>
+             <form id="qForm">
+               <div class="field"><label>Question</label>
+                 <textarea id="q1-text" placeholder="Type the question players will answer…"></textarea></div>
+               <div id="optsWrap">
+                 <label>Options (select the correct one)</label>
+                 ${['q1', 'q2', 'q3', 'q4'].map((id, i) => `<div class="opt-edit">
+                   <input type="radio" name="correct" value="${i}">
+                   <input type="text" id="${id}" placeholder="Option ${String.fromCharCode(65 + i)}" maxlength="160">
+                 </div>`).join('')}
+               </div>
+               <div id="textWrap" style="display:none">
+                 <label>Correct answer (player types this)</label>
+                 <input type="text" id="correctAnswer" placeholder="e.g. Nigeria">
+                 <div class="hint">Players type their answer. Matching ignores capitals, spacing & punctuation.</div>
+               </div>
+               <div id="error" class="error"></div>
+               <button class="btn block" id="submitBtn" type="submit">Ask Question</button>
+             </form>
+           </div>
+           <div class="card">
+             <div class="section-title"><h2>Rankings</h2></div>
+             <div class="divider"></div>
+             <div class="board" id="board"></div>
+           </div>
+         </div>
+         <div class="stack">
+           <div class="card violet" id="questionCard"></div>
+           <div class="card">
+             <div class="section-title"><h2>Questions</h2><span class="chip" id="qCount"></span></div>
+             <div class="divider"></div>
+             <div class="hist" id="hist"></div>
+           </div>
+           <div class="card flat danger">
+             <div class="section-title"><h2>Session</h2></div>
+             <div class="divider"></div>
+             <div id="liveLinkBox"></div>
+             <div class="divider"></div>
+             <div class="row">
+               <button class="btn sm ghost" id="closeBtn">Close question</button>
+               <button class="btn sm ghost" id="resetBtn">Reset scores</button>
+               <button class="btn sm coral" id="wipeBtn">Wipe all data</button>
+             </div>
+           </div>
+         </div>
+       </div>
+     </div>`;
+  document.querySelectorAll('#typeToggle button').forEach(b => b.onclick = () => setQuestionType(b.dataset.type));
+  $('qForm').onsubmit = submitQuestion;
+  $('logoutBtn').onclick = () => { PQ.clearToken(); sessionStorage.removeItem('mgpq_admin'); renderShell(); };
+  $('closeBtn').onclick = closeQuestion;
+  $('resetBtn').onclick = resetScores;
+  $('wipeBtn').onclick = wipe;
+  renderLive();
+}
+
+async function closeQuestion() {
+  try { await PQ.call('/api/admin/close', 'POST'); await render(); }
+  catch (err) { showError(err.message); }
+}
+async function resetScores() {
+  if (!confirm('Reset all player scores and question history?')) return;
+  try { await PQ.call('/api/admin/reset', 'POST'); await render(); }
+  catch (err) { showError(err.message); }
+}
+async function wipe() {
+  if (!confirm('Wipe EVERYTHING — all players, questions and scores?')) return;
+  try { await PQ.call('/api/admin/wipe', 'POST'); await render(); }
+  catch (err) { showError(err.message); }
+}
+
+function connectStream() {
+  PQ.connect(() => { render().catch(() => {}); });
+}
+
+async function init() {
+  if (!location.search.includes('p=host')) location.replace('/admin');
+  await PQ.intro().catch(() => {});
+  PQ.use('admin');
+  if (sessionStorage.getItem('mgpq_admin') && PQ.getToken()) {
+    renderShell();
+    connectStream();
+    render().catch(() => {});
+    return;
   }
-
-  function render(s) {
-    S.latest = s;
-    if (s.role !== 'admin') { PQ.clearToken(); location.reload(); return; }
-    $('eventTitle').textContent = s.eventName;
-    // Don't overwrite the field while the host is typing in it.
-    if (document.activeElement !== $('eventNameInput')) $('eventNameInput').value = s.eventName;
-    $('statPlayers').textContent = s.totalPlayers;
-    $('statQuestions').textContent = s.totalQuestions;
-    $('statResponses').textContent = s.question ? s.question.responseCount : 0;
-    const ph = PQ.phase(s);
-    $('phaseTag').innerHTML = ph === 'live' ? '<span class="dot pulse"></span> Question live'
-      : ph === 'reveal' ? '✓ Answer revealed' : '● Waiting';
-    $('phaseTag').className = 'tag' + (ph === 'live' ? ' live' : '');
-    $('livePanel').innerHTML = livePanel(s);
-    $('board').innerHTML = PQ.leaderboardHTML(s, { showTime: true });
-    if (!s.leaderboard.length) $('board').innerHTML = '<div class="empty">No players have signed up yet. Share the join link!</div>';
-    const hist = (s.admin && s.admin.history) || [];
-    $('history').innerHTML = hist.length ? hist.map(h => `
-      <div class="histrow"><div class="t"><strong>Q${h.number}.</strong> ${PQ.esc(h.text)}</div>
-      <div class="row" style="gap:8px;flex-wrap:nowrap"><span class="muted tiny">${LETTERS[h.correctIndex]}</span>
-      <span class="pill ${h.status === 'live' ? 'live' : 'done'}">${h.status === 'live' ? 'live' : h.responses + ' ans'}</span></div></div>`).join('')
-      : '<div class="empty">No questions yet — your first one will show up here.</div>';
-    document.title = (s.eventName || 'Pop Quiz') + ' — Host console';
-  }
-
-  $('livePanel').addEventListener('click', async e => {
-    if (!e.target.closest('#closeBtn')) return;
-    const btn = e.target.closest('#closeBtn');
-    btn.disabled = true;
-    try { await PQ.call('/api/admin/close', 'POST', {}); }
-    catch (err) { PQ.showError($('qErr'), err.message); btn.disabled = false; }
-  });
-
-  /* ------------------------------------------------------ composer */
-  $('questionForm').addEventListener('submit', async e => {
-    e.preventDefault();
-    if (S.busy) return;
-    const text = $('qtext').value.trim();
-    const options = Array.from(document.querySelectorAll('.opt')).map(i => i.value.trim());
-    const correctIndex = Number(document.querySelector('input[name=correct]:checked').value);
-    const durationSec = Number($('duration').value);
-    if (S.latest && PQ.phase(S.latest) === 'live') {
-      if (!confirm('A question is still live. Pushing this one will close it early. Continue?')) return;
-    }
-    S.busy = true;
-    const btn = $('pushBtn'); btn.disabled = true; btn.textContent = 'Dropping…';
-    try {
-      await PQ.call('/api/admin/question', 'POST', { text, options, correctIndex, durationSec });
-      $('qtext').value = '';
-      document.querySelectorAll('.opt').forEach(i => i.value = '');
-      const fresh = await PQ.call('/api/state');
-      PQ.applyState(fresh); render(fresh);
-    } catch (err) { PQ.showError($('qErr'), err.message); }
-    S.busy = false; btn.disabled = false; btn.textContent = '🚀 Push question live';
-  });
-
-  /* ------------------------------------------------------ settings */
-  $('saveEvent').addEventListener('click', async () => {
-    try {
-      await PQ.call('/api/admin/event', 'POST', { name: $('eventNameInput').value.trim() });
-      $('settingsHint').textContent = 'Event name saved ✓';
-    } catch (err) { $('settingsHint').textContent = err.message; }
-  });
-  $('resetBtn').addEventListener('click', async () => {
-    if (!confirm('Clear all questions and points? Player accounts stay signed in.')) return;
-    await PQ.call('/api/admin/reset', 'POST', {});
-    $('settingsHint').textContent = 'Scores reset ✓';
-  });
-  $('wipeBtn').addEventListener('click', async () => {
-    if (!confirm('Delete ALL players, questions and scores? This cannot be undone.')) return;
-    await PQ.call('/api/admin/wipe', 'POST', {});
-    $('settingsHint').textContent = 'Everything wiped ✓';
-  });
-
-  setInterval(() => { if (S.latest) PQ.tickRings(S.latest); }, 150);
-})();
+  $('app').innerHTML =
+    `<div class="card">
+       <div class="row" style="justify-content:center;margin-bottom:10px"><span class="logo"><span>M</span></span></div>
+       <h2 class="center">Host Login</h2>
+       <p class="lead center small">Log in to manage the quiz.</p>
+       <form id="loginForm">
+         <div class="field"><label>Admin code</label>
+           <input type="password" id="adminCode" placeholder="Enter host code" autocomplete="current-password"></div>
+         <div id="error" class="error"></div>
+         <button class="btn block" type="submit">Log in</button>
+       </form>
+     </div>`;
+  $('loginForm').onsubmit = login;
+}
+document.addEventListener('DOMContentLoaded', init);
