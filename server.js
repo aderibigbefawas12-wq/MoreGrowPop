@@ -83,11 +83,23 @@ function normAnswer(s) {
   return String(s || '').trim().toLowerCase().replace(/\s+/g, ' ').replace(/[.,!?;:'"]/g, '').trim();
 }
 // Does the player's typed answer match the correct answer?
+// Order-independent: as long as the player writes the answer's words,
+// any arrangement counts as correct (e.g. "Mr azeez taofeek" matches
+// "taofeek azeez").
 function textMatches(player, correct) {
   const p = normAnswer(player);
   const c = normAnswer(correct);
   if (!p || !c) return false;
   if (p === c) return true;
+  // Split into words for order-independent matching.
+  const pw = p.split(' ').filter(Boolean);
+  const cw = c.split(' ').filter(Boolean);
+  const sortW = a => [...a].sort().join(' ');
+  // Same set of words, different order.
+  if (sortW(pw) === sortW(cw)) return true;
+  // Player wrote a subset of the answer's words (e.g. omitted a title like
+  // "Mr") — every word the player typed appears in the correct answer.
+  if (pw.length > 0 && pw.every(w => cw.includes(w))) return true;
   // Allow partial: player wrote more detail but includes the answer.
   return p.includes(c) || c.includes(p);
 }
