@@ -1,0 +1,26 @@
+# Render deployment config for Pop Quiz Live.
+# Render reads this automatically when you connect the repo — no dashboard
+# setup needed beyond adding your ADMIN_CODE env var.
+#
+# Free tier notes:
+#   - No credit card required.
+#   - The service sleeps after 15 min of no traffic. During a live quiz the
+#     open SSE streams on every phone keep it awake, so this won't happen mid-event.
+
+services:
+  - type: web
+    name: pop-quiz-live
+    runtime: node
+    plan: free
+    # The app listens on the port Render assigns (PORT is set automatically).
+    # server.js reads process.env.PORT and defaults to 3000.
+    rootDir: .
+    buildCommand: ""        # zero dependencies — nothing to install
+    startCommand: node server.js
+    envVars:
+      - key: ADMIN_CODE
+        value: EVENT2026    # OVERRIDE with your secret code in the dashboard
+        sync: false         # don't sync a secret back to git
+    # Keep the process alive as long as a request/stream is active.
+    healthCheckPath: /
+    autoDeploy: true

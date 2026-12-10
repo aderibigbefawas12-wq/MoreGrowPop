@@ -1,0 +1,458 @@
+/* Pop Quiz Live — zero-dependency real-time quiz server
+ * Run: node server.js   (then open http://localhost:3000)
+ * Env: PORT, ADMIN_CODE (default EVENT2026)
+ *
+ * Scoring (correct answers only, by how fast you answered):
+ *   0–5s   → 10 marks
+ *   5–15s  → 5 marks
+ *   15–30s → 2 marks
+ *   30–60s → 1 mark
+ * Max answer time is 60 seconds. Wrong / no answer → 0.
+ */
+const http = require('http');
+const fs = require('fs');
+const path = require('path');
+const crypto = require('crypto');
+
+const PORT = Number(process.env.PORT || 3000);
+const HOST = '0.0.0.0';
+const ADMIN_CODE = process.env.ADMIN_CODE || 'EVENT2026';
+const PUBLIC_DIR = path.join(__dirname, 'public');
+const DATA_DIR = path.join(__dirname, 'data');
+const DB_FILE = path.join(DATA_DIR, 'db.json');
+const MAX_DURATION = 60; // one minute — hard cap on answer time
+
+/* ---------------------------------------------------------------- storage */
+function load() {
+  try {
+    const d = JSON.parse(fs.readFileSync(DB_FILE, 'utf8'));
+    d.players = d.players || [];
+    d.questions = d.questions || [];
+    return d;
+  } catch (_) {
+    return {
+      eventName: 'Pop Quiz Live',
+      players: [],
+      questions: [],
+      currentQuestionId: null,
+      adminToken: null,
+      createdAt: Date.now()
+    };
+  }
+}
+let db = load();
+let saveTimer = null;
+function save() {
+  try {
+    fs.mkdirSync(DATA_DIR, { recursive: true });
+    const tmp = DB_FILE + '.tmp';
+    fs.writeFileSync(tmp, JSON.stringify(db));
+    fs.renameSync(tmp, DB_FILE);
+  } catch (e) {
+    console.error('save error:', e.message);
+  }
+}
+// Debounced persistence: many answers can arrive at once — coalesce writes so
+// we never hammer the disk when a whole room answers at the same second.
+function saveDebounced() {
+  if (saveTimer) return;
+  saveTimer = setTimeout(() => { saveTimer = null; save(); }, 250);
+}
+const uid = () => crypto.randomBytes(9).toString('hex');
+const tok = () => crypto.randomBytes(20).toString('hex');
+const clamp = (n, lo, hi) => Math.min(hi, Math.max(lo, n));
+
+/* O(1) lookups so the app stays snappy with thousands of players. */
+const playerByToken = new Map();
+const playerByContact = new Map();
+function rebuildIndexes() {
+  playerByToken.clear();
+  playerByContact.clear();
+  for (const p of db.players) {
+    playerByToken.set(p.token, p);
+    playerByContact.set(p.contact, p);
+  }
+}
+rebuildIndexes();
+
+/* ------------------------------------------------------------------ model */
+const currentQ = () => db.questions.find(q => q.id === db.currentQuestionId) || null;
+const deadline = q => q.openedAt + q.durationSec * 1000;
+
+// Marks for a CORRECT answer, tiered by how quickly it was submitted.
+function pointsForCorrect(ms) {
+  const t = ms / 1000;
+  if (t <= 5) return 10;
+  if (t <= 15) return 5;
+  if (t <= 30) return 2;
+  return 1; // correct, but answered in the 30–60s window
+}
+
+/* Scoreboard is cached and invalidated on any change — recomputing
+ * players × questions for every client on every broadcast would not scale. */
+let scoreboardCache = null;
+function invalidateScoreboard() { scoreboardCache = null; }
+function scoreboard() {
+  if (scoreboardCache) return scoreboardCache;
+  const closed = db.questions.filter(q => q.status === 'closed');
+  const board = db.players.map(p => {
+    let points = 0, correct = 0, answered = 0, totalMs = 0;
+    for (const q of closed) {
+      const r = q.responses[p.id];
+      if (!r) continue;
+      answered++; totalMs += r.ms; points += r.points;
+      if (r.correct) correct++;
+    }
+    return {
+      id: p.id, name: p.name, team: p.team || '',
+      points, correct, answered,
+      avgMs: answered ? Math.round(totalMs / answered) : 0
+    };
+  })
+    .sort((a, b) => b.points - a.points || b.correct - a.correct
+      || a.avgMs - b.avgMs || a.name.localeCompare(b.name))
+    .map((p, i) => ({ ...p, rank: i + 1 }));
+  scoreboardCache = board;
+  return board;
+}
+
+function distribution(q) {
+  const counts = [0, 0, 0, 0];
+  Object.values(q.responses || {}).forEach(r => {
+    if (Number.isInteger(r.optionIndex)) counts[r.optionIndex]++;
+  });
+  return counts;
+}
+
+function publicQuestion(role) {
+  const q = currentQ();
+  if (!q) return null;
+  const isAdmin = role === 'admin';
+  const revealed = q.status === 'closed';
+  return {
+    id: q.id,
+    text: q.text,
+    options: q.options,
+    durationSec: q.durationSec,
+    openedAt: q.openedAt,
+    closedAt: q.closedAt || null,
+    status: q.status,
+    autoClosed: !!q.autoClosed,
+    number: q.number,
+    responseCount: Object.keys(q.responses || {}).length,
+    totalPlayers: db.players.length,
+    correctIndex: (revealed || isAdmin) ? q.correctIndex : null,
+    distribution: (revealed || isAdmin) ? distribution(q) : null,
+    correctCount: (revealed || isAdmin)
+      ? Object.values(q.responses || {}).filter(r => r.correct).length : null
+  };
+}
+
+// The player's OWN results only — never another player's data.
+function myHistory(playerId, role) {
+  return db.questions.map(q => {
+    const r = q.responses[playerId];
+    const revealed = q.status === 'closed';
+    return {
+      number: q.number,
+      text: q.text,
+      status: q.status,
+      correctIndex: (revealed || role === 'admin') ? q.correctIndex : null,
+      optionIndex: r ? r.optionIndex : null,
+      correct: r ? (revealed ? r.correct : null) : null,
+      points: r ? (revealed ? r.points : null) : null,
+      ms: r ? r.ms : null
+    };
+  }).reverse();
+}
+
+function stateFor(role, playerId) {
+  const q = currentQ();
+  const board = scoreboard();
+  const me = playerId ? board.find(p => p.id === playerId) : null;
+
+  // What each role is allowed to see. Players and landing guests get ONLY
+  // their own row — never the full ranking of other people.
+  let leaderboard;
+  if (role === 'admin' || role === 'screen') leaderboard = board;
+  else if (role === 'player') leaderboard = me ? [me] : [];
+  else leaderboard = [];
+
+  const s = {
+    serverNow: Date.now(),
+    eventName: db.eventName,
+    role,
+    totalPlayers: db.players.length,
+    totalQuestions: db.questions.length,
+    leaderboard,
+    me: me || null,
+    question: publicQuestion(role),
+    myAnswer: null,
+    myHistory: role === 'player' ? myHistory(playerId, role) : null
+  };
+  if (q && playerId && q.responses[playerId]) {
+    const r = q.responses[playerId];
+    // Never reveal correctness to a player while the question is live.
+    s.myAnswer = {
+      optionIndex: r.optionIndex,
+      ms: r.ms,
+      correct: q.status === 'closed' ? r.correct : null,
+      points: q.status === 'closed' ? r.points : null
+    };
+  }
+  if (role === 'admin') {
+    s.admin = {
+      history: db.questions.map(x => ({
+        id: x.id, number: x.number, text: x.text, status: x.status,
+        correctIndex: x.correctIndex, options: x.options,
+        responses: Object.keys(x.responses || {}).length,
+        correctCount: Object.values(x.responses || {}).filter(r => r.correct).length,
+        durationSec: x.durationSec
+      })).reverse(),
+      players: db.players.map(p => ({ id: p.id, name: p.name, contact: p.contact, team: p.team || '' }))
+    };
+  }
+  return s;
+}
+
+function autoClose() {
+  const q = currentQ();
+  if (!q || q.status !== 'live') return false;
+  if (Date.now() < deadline(q)) return false;
+  q.status = 'closed';
+  q.closedAt = deadline(q);
+  q.autoClosed = true;
+  commit();
+  return true;
+}
+
+/* Persist + invalidate caches + broadcast in one place. */
+function commit() {
+  invalidateScoreboard();
+  saveDebounced();
+  broadcast();
+}
+
+/* ------------------------------------------------------------ realtime SSE */
+const clients = new Set();
+function push(c) {
+  try {
+    c.res.write('event: state\ndata: ' + JSON.stringify(stateFor(c.role, c.playerId)) + '\n\n');
+  } catch (_) { clients.delete(c); }
+}
+function broadcast() { for (const c of clients) push(c); }
+function openStream(res, role, playerId) {
+  res.writeHead(200, {
+    'Content-Type': 'text/event-stream; charset=utf-8',
+    'Cache-Control': 'no-cache, no-transform',
+    'Connection': 'keep-alive',
+    'X-Accel-Buffering': 'no'
+  });
+  const c = { res, role, playerId };
+  clients.add(c);
+  push(c);
+  const ka = setInterval(() => { try { res.write(': ping\n\n'); } catch (_) {} }, 20000);
+  res.on('close', () => { clearInterval(ka); clients.delete(c); });
+}
+
+/* -------------------------------------------------------------- http utils */
+function send(res, status, obj) {
+  const body = JSON.stringify(obj);
+  res.writeHead(status, {
+    'Content-Type': 'application/json; charset=utf-8',
+    'Cache-Control': 'no-store',
+    'Content-Length': Buffer.byteLength(body)
+  });
+  res.end(body);
+}
+function fail(msg, status) { const e = new Error(msg); e.status = status || 400; throw e; }
+function body(req) {
+  return new Promise((resolve, reject) => {
+    let s = '';
+    req.on('data', c => {
+      s += c;
+      if (s.length > 1e6) { reject(new Error('Payload too large')); req.destroy(); }
+    });
+    req.on('end', () => {
+      try { resolve(s ? JSON.parse(s) : {}); } catch (_) { reject(new Error('Invalid JSON')); }
+    });
+    req.on('error', reject);
+  });
+}
+function identify(req, url) {
+  const t = String(req.headers['x-token'] || url.searchParams.get('token') || '');
+  if (t && db.adminToken && t === db.adminToken) return { role: 'admin', playerId: null };
+  const p = playerByToken.get(t);
+  if (p) return { role: 'player', playerId: p.id };
+  // The projector display opens as a host-controlled "screen" role.
+  if (url.searchParams.get('screen') === '1') return { role: 'screen', playerId: null };
+  return { role: 'guest', playerId: null };
+}
+const needAdmin = id => { if (id.role !== 'admin') fail('Host login required', 403); };
+const needPlayer = id => { if (id.role !== 'player') fail('Please sign in again', 403); };
+
+/* ------------------------------------------------------------------- routes */
+async function api(req, res, url) {
+  const p = url.pathname;
+  const id = identify(req, url);
+  const b = req.method === 'POST' ? await body(req) : {};
+
+  if (p === '/api/state' && req.method === 'GET') {
+    return send(res, 200, stateFor(id.role, id.playerId));
+  }
+  if (p === '/api/events' && req.method === 'GET') {
+    return openStream(res, id.role, id.playerId);
+  }
+
+  if (p === '/api/register' && req.method === 'POST') {
+    const name = String(b.name || '').trim().slice(0, 40);
+    const contact = String(b.contact || '').trim().toLowerCase().slice(0, 80);
+    const pin = String(b.pin || '').trim();
+    const team = String(b.team || '').trim().slice(0, 40);
+    if (name.length < 2) fail('Please enter your name (at least 2 characters).');
+    if (contact.length < 3) fail('Please enter an email or phone number.');
+    if (!/^\d{4}$/.test(pin)) fail('Your PIN must be exactly 4 digits.');
+    if (playerByContact.has(contact)) fail('That email / phone is already registered. Try logging in instead.');
+    const player = { id: uid(), token: tok(), name, contact, pin, team, createdAt: Date.now() };
+    db.players.push(player);
+    playerByToken.set(player.token, player);
+    playerByContact.set(player.contact, player);
+    commit();
+    return send(res, 200, { token: player.token, role: 'player', name: player.name });
+  }
+
+  if (p === '/api/login' && req.method === 'POST') {
+    const contact = String(b.contact || '').trim().toLowerCase();
+    const pin = String(b.pin || '').trim();
+    const player = playerByContact.get(contact);
+    if (!player || player.pin !== pin) fail('No account found with that email / phone and PIN.');
+    return send(res, 200, { token: player.token, role: 'player', name: player.name });
+  }
+
+  if (p === '/api/admin/login' && req.method === 'POST') {
+    if (String(b.code || '').trim() !== ADMIN_CODE) fail('Incorrect host code.', 401);
+    if (!db.adminToken) { db.adminToken = tok(); saveDebounced(); }
+    return send(res, 200, { token: db.adminToken, role: 'admin' });
+  }
+
+  if (p === '/api/answer' && req.method === 'POST') {
+    needPlayer(id);
+    const q = currentQ();
+    if (!q || q.status !== 'live') fail('No question is live right now.');
+    if (Date.now() >= deadline(q)) { autoClose(); fail('Time is up for this question.'); }
+    if (q.responses[id.playerId]) fail('You already answered this one.');
+    const optionIndex = Number(b.optionIndex);
+    if (!Number.isInteger(optionIndex) || optionIndex < 0 || optionIndex > 3) fail('Invalid answer.');
+    const now = Date.now();
+    const ms = Math.max(0, now - q.openedAt);
+    const correct = optionIndex === q.correctIndex;
+    const points = correct ? pointsForCorrect(ms) : 0;
+    q.responses[id.playerId] = { optionIndex, ms, correct, points, at: now };
+    commit();
+    return send(res, 200, { ok: true });
+  }
+
+  if (p === '/api/admin/question' && req.method === 'POST') {
+    needAdmin(id);
+    const text = String(b.text || '').trim().slice(0, 400);
+    const options = (Array.isArray(b.options) ? b.options : []).map(o => String(o || '').trim().slice(0, 120));
+    const correctIndex = Number(b.correctIndex);
+    const durationSec = clamp(Number(b.durationSec) || 30, 10, MAX_DURATION);
+    if (text.length < 5) fail('Write a question first.');
+    if (options.length !== 4 || options.some(o => !o)) fail('Fill in all four answer options.');
+    if (!Number.isInteger(correctIndex) || correctIndex < 0 || correctIndex > 3) fail('Pick the correct answer.');
+    const prev = currentQ();
+    if (prev && prev.status === 'live') { prev.status = 'closed'; prev.closedAt = Date.now(); }
+    const q = {
+      id: uid(), number: db.questions.length + 1, text, options, correctIndex,
+      durationSec, status: 'live', openedAt: Date.now(), closedAt: null, responses: {}
+    };
+    db.questions.push(q);
+    db.currentQuestionId = q.id;
+    commit();
+    return send(res, 200, { ok: true, questionId: q.id });
+  }
+
+  if (p === '/api/admin/close' && req.method === 'POST') {
+    needAdmin(id);
+    const q = currentQ();
+    if (!q || q.status !== 'live') fail('No live question to close.');
+    q.status = 'closed';
+    q.closedAt = Math.min(Date.now(), deadline(q));
+    commit();
+    return send(res, 200, { ok: true });
+  }
+
+  if (p === '/api/admin/event' && req.method === 'POST') {
+    needAdmin(id);
+    const name = String(b.name || '').trim().slice(0, 60);
+    if (name.length < 2) fail('Event name is too short.');
+    db.eventName = name; commit();
+    return send(res, 200, { ok: true });
+  }
+
+  if (p === '/api/admin/reset' && req.method === 'POST') {
+    needAdmin(id);
+    db.questions = [];
+    db.currentQuestionId = null;
+    commit();
+    return send(res, 200, { ok: true });
+  }
+
+  if (p === '/api/admin/wipe' && req.method === 'POST') {
+    needAdmin(id);
+    db.players = []; db.questions = []; db.currentQuestionId = null;
+    rebuildIndexes();
+    commit();
+    return send(res, 200, { ok: true });
+  }
+
+  return send(res, 404, { error: 'Unknown endpoint' });
+}
+
+/* ------------------------------------------------------------ static files */
+const PAGES = {
+  '/': 'index.html', '/index.html': 'index.html',
+  '/play': 'play.html', '/play.html': 'play.html',
+  '/admin': 'admin.html', '/admin.html': 'admin.html',
+  '/screen': 'screen.html', '/screen.html': 'screen.html'
+};
+const MIME = {
+  '.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=utf-8',
+  '.js': 'text/javascript; charset=utf-8', '.json': 'application/json; charset=utf-8',
+  '.svg': 'image/svg+xml', '.png': 'image/png', '.ico': 'image/x-icon', '.webmanifest': 'application/manifest+json'
+};
+function staticFile(res, pathname) {
+  const rel = PAGES[pathname] || pathname.replace(/^\/+/, '');
+  const file = path.join(PUBLIC_DIR, rel);
+  if (!file.startsWith(PUBLIC_DIR)) return send(res, 403, { error: 'Forbidden' });
+  fs.readFile(file, (err, data) => {
+    if (err) return send(res, 404, { error: 'Not found' });
+    res.writeHead(200, {
+      'Content-Type': MIME[path.extname(file)] || 'application/octet-stream',
+      'Cache-Control': 'no-store'
+    });
+    res.end(data);
+  });
+}
+
+/* ------------------------------------------------------------------ server */
+const server = http.createServer((req, res) => {
+  const url = new URL(req.url, 'http://' + (req.headers.host || 'localhost'));
+  if (url.pathname.startsWith('/api/')) {
+    api(req, res, url).catch(e => send(res, e.status || 400, { error: e.message || 'Server error' }));
+    return;
+  }
+  staticFile(res, url.pathname);
+});
+
+// Flush any debounced save on exit so nothing is lost.
+function shutdown() { try { if (saveTimer) { clearTimeout(saveTimer); saveTimer = null; } save(); } catch (_) {} process.exit(0); }
+process.on('SIGINT', shutdown);
+process.on('SIGTERM', shutdown);
+
+setInterval(() => { if (autoClose()) broadcast(); }, 400);
+server.listen(PORT, HOST, () => {
+  console.log(`Pop Quiz Live running on http://${HOST}:${PORT}`);
+  console.log(`Host code: ${ADMIN_CODE}  ·  Max answer time: ${MAX_DURATION}s`);
+});

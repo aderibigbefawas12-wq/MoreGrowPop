@@ -1,0 +1,14 @@
+# Keep the container image lean — don't copy these into the build context.
+node_modules
+data
+*.log
+.git
+.gitignore
+.dockerignore
+Dockerfile
+wrangler.toml
+worker.js
+smoke-test.js
+tier-test.js
+load-test.js
+README.md
