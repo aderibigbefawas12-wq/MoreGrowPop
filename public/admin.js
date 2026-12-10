@@ -142,8 +142,8 @@ async function login(e) {
     const res = await PQ.call('/api/admin/login', 'POST', { code });
     PQ.setToken(res.token, 'admin');
     sessionStorage.setItem('mgpq_admin', '1');
-    await render();
     renderShell();
+    await render();
     connectStream();
   } catch (err) { showError(err.message); }
 }
@@ -159,58 +159,65 @@ function renderShell() {
          <button class="btn sm ghost" id="logoutBtn">Log out</button>
        </div>
      </div>
-     <div class="main">
-       <div class="split">
-         <div class="stack">
-           <div class="card lime">
-             <div class="section-title"><h2>New Question</h2></div>
-             <div class="divider"></div>
-             <div class="type-toggle" id="typeToggle">
-               <button data-type="choice" class="active">Choice (4 options)</button>
-               <button data-type="text">Typed answer</button>
-             </div>
-             <form id="qForm">
-               <div class="field"><label>Question</label>
-                 <textarea id="q1-text" placeholder="Type the question players will answer…"></textarea></div>
-               <div id="optsWrap">
-                 <label>Options (select the correct one)</label>
-                 ${['q1', 'q2', 'q3', 'q4'].map((id, i) => `<div class="opt-edit">
-                   <input type="radio" name="correct" value="${i}">
-                   <input type="text" id="${id}" placeholder="Option ${String.fromCharCode(65 + i)}" maxlength="160">
-                 </div>`).join('')}
-               </div>
-               <div id="textWrap" style="display:none">
-                 <label>Correct answer (player types this)</label>
-                 <input type="text" id="correctAnswer" placeholder="e.g. Nigeria">
-                 <div class="hint">Players type their answer. Matching ignores capitals, spacing & punctuation.</div>
-               </div>
-               <div id="error" class="error"></div>
-               <button class="btn block" id="submitBtn" type="submit">Ask Question</button>
-             </form>
+     <div class="main" style="display:flex;gap:10px;align-items:stretch">
+       <!-- LEFT: controls -->
+       <div style="flex:1;min-width:0;display:flex;flex-direction:column;gap:10px">
+         <div class="card lime">
+           <div class="section-title"><h2>New Question</h2></div>
+           <div class="divider"></div>
+           <div class="type-toggle" id="typeToggle">
+             <button data-type="choice" class="active">Choice (4 options)</button>
+             <button data-type="text">Typed answer</button>
            </div>
-           <div class="card">
-             <div class="section-title"><h2>Rankings</h2></div>
-             <div class="divider"></div>
-             <div class="board" id="board"></div>
+           <form id="qForm">
+             <div class="field"><label>Question</label>
+               <textarea id="q1-text" placeholder="Type the question players will answer…"></textarea></div>
+             <div id="optsWrap">
+               <label>Options (select the correct one)</label>
+               ${['q1', 'q2', 'q3', 'q4'].map((id, i) => `<div class="opt-edit">
+                 <input type="radio" name="correct" value="${i}">
+                 <input type="text" id="${id}" placeholder="Option ${String.fromCharCode(65 + i)}" maxlength="160">
+               </div>`).join('')}
+             </div>
+             <div id="textWrap" style="display:none">
+               <label>Correct answer (player types this)</label>
+               <input type="text" id="correctAnswer" placeholder="e.g. Nigeria">
+               <div class="hint">Players type their answer. Matching ignores capitals, spacing & punctuation.</div>
+             </div>
+             <div id="error" class="error"></div>
+             <button class="btn block" id="submitBtn" type="submit">Ask Question</button>
+           </form>
+         </div>
+         <div class="card">
+           <div class="section-title"><h2>Rankings</h2></div>
+           <div class="divider"></div>
+           <div class="board" id="board"></div>
+         </div>
+       </div>
+       <!-- RIGHT: video feed + live + session -->
+       <div style="flex:0 0 350px;display:flex;flex-direction:column;gap:10px">
+         <div class="card video-panel">
+           <div class="section-title"><h2>🎬 Quiz feed</h2><span class="tag live"><span class="dot pulse"></span> Live</span></div>
+           <div class="divider"></div>
+           <div class="video-wrap">
+             <video id="quizVideo" controls playsinline loop muted preload="metadata" style="width:100%;border-radius:12px;background:#000;display:block"></video>
+             <div class="video-fallback" id="videoFallback">
+               <div class="orbit"><span>🎬</span></div>
+               <p class="small">Drop your video at <code>public/video.mp4</code></p>
+               <p class="tiny muted">to show players live beside the console.</p>
+             </div>
            </div>
          </div>
-         <div class="stack">
-           <div class="card violet" id="questionCard"></div>
-           <div class="card">
-             <div class="section-title"><h2>Questions</h2><span class="chip" id="qCount"></span></div>
-             <div class="divider"></div>
-             <div class="hist" id="hist"></div>
-           </div>
-           <div class="card flat danger">
-             <div class="section-title"><h2>Session</h2></div>
-             <div class="divider"></div>
-             <div id="liveLinkBox"></div>
-             <div class="divider"></div>
-             <div class="row">
-               <button class="btn sm ghost" id="closeBtn">Close question</button>
-               <button class="btn sm ghost" id="resetBtn">Reset scores</button>
-               <button class="btn sm coral" id="wipeBtn">Wipe all data</button>
-             </div>
+         <div class="card violet" id="questionCard"></div>
+         <div class="card flat danger">
+           <div class="section-title"><h2>Session</h2></div>
+           <div class="divider"></div>
+           <div id="liveLinkBox"></div>
+           <div class="divider"></div>
+           <div class="row">
+             <button class="btn sm ghost" id="closeBtn">Close question</button>
+             <button class="btn sm ghost" id="resetBtn">Reset scores</button>
+             <button class="btn sm coral" id="wipeBtn">Wipe all data</button>
            </div>
          </div>
        </div>
@@ -221,7 +228,17 @@ function renderShell() {
   $('closeBtn').onclick = closeQuestion;
   $('resetBtn').onclick = resetScores;
   $('wipeBtn').onclick = wipe;
+  setupVideo();
   renderLive();
+}
+
+function setupVideo() {
+  const v = $('quizVideo');
+  const fb = $('videoFallback');
+  if (!v) return;
+  v.src = '/video.mp4';
+  v.addEventListener('loadeddata', () => { if (fb) fb.style.display = 'none'; });
+  v.addEventListener('error', () => { if (fb) fb.style.display = 'grid'; v.style.display = 'none'; });
 }
 
 async function closeQuestion() {
@@ -244,10 +261,9 @@ function connectStream() {
 }
 
 async function init() {
-  if (!location.search.includes('p=host')) location.replace('/admin');
   await PQ.intro().catch(() => {});
   PQ.use('admin');
-  if (sessionStorage.getItem('mgpq_admin') && PQ.getToken()) {
+  if (PQ.getToken()) {
     renderShell();
     connectStream();
     render().catch(() => {});

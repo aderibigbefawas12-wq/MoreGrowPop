@@ -1,17 +1,27 @@
-/* MoreGrow Pop Quiz — compact, screen-fitting UI */
+/* MoreGrow Pop Quiz — gold, red & blue theme */
 :root{
-  --bg:#080c1a;
-  --panel:rgba(255,255,255,.05);
-  --panel-2:rgba(255,255,255,.08);
-  --line:rgba(255,255,255,.11);
-  --ink:#f5f7ff;
-  --muted:#97a3c4;
-  --lime:#c9f24d;
-  --cyan:#4bd6e8;
-  --violet:#9b7bff;
-  --coral:#ff6f83;
-  --gold:#ffc955;
-  --green:#4ade9b;
+  --bg:#100806;
+  --bg-2:#1a0c08;
+  --panel:rgba(255,220,150,.05);
+  --panel-2:rgba(255,220,150,.09);
+  --line:rgba(255,210,140,.14);
+  --ink:#fff5e8;
+  --muted:#c9a878;
+  --gold:#ffc53d;
+  --gold-2:#ffb300;
+  --gold-soft:rgba(255,197,61,.16);
+  --red:#ff4757;
+  --red-2:#e63946;
+  --red-soft:rgba(255,71,87,.16);
+  --blue:#4a90e2;
+  --blue-2:#2a6fdb;
+  --blue-soft:rgba(74,144,226,.16);
+  --green:#3ddc84;
+  /* aliases so existing rules pick up the gold/red/blue theme */
+  --lime:var(--gold);
+  --cyan:var(--blue);
+  --violet:var(--red);
+  --coral:var(--red);
   --radius:18px;
   --shadow:0 18px 50px rgba(0,0,0,.42);
 }
@@ -19,9 +29,9 @@
 html,body{height:100%}
 body{
   background:
-    radial-gradient(900px 600px at 8% -10%, rgba(155,123,255,.22), transparent 60%),
-    radial-gradient(800px 600px at 100% 0%, rgba(75,214,232,.16), transparent 55%),
-    radial-gradient(700px 500px at 50% 110%, rgba(201,242,77,.08), transparent 60%),
+    radial-gradient(900px 600px at 8% -10%, rgba(255,197,61,.14), transparent 60%),
+    radial-gradient(800px 600px at 100% 0%, rgba(255,71,87,.12), transparent 55%),
+    radial-gradient(700px 500px at 50% 110%, rgba(74,144,226,.10), transparent 60%),
     var(--bg);
   color:var(--ink);
   font-family:ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;
@@ -30,7 +40,7 @@ body{
 }
 body::before{
   content:"";position:fixed;inset:0;pointer-events:none;opacity:.3;
-  background-image:linear-gradient(rgba(255,255,255,.02) 1px,transparent 1px),linear-gradient(90deg,rgba(255,255,255,.02) 1px,transparent 1px);
+  background-image:linear-gradient(rgba(255,210,140,.025) 1px,transparent 1px),linear-gradient(90deg,rgba(255,210,140,.025) 1px,transparent 1px);
   background-size:40px 40px;
   mask-image:linear-gradient(to bottom,#000,transparent 90%);
 }
@@ -245,6 +255,13 @@ body.screen .options{grid-template-columns:1fr 1fr;gap:12px}
 body.screen .lbrow{padding:10px 14px}
 body.screen .lbname{font-size:1rem}
 
+/* video panel */
+.video-panel{border-color:rgba(255,197,61,.30)}
+.video-wrap{position:relative;width:100%;aspect-ratio:16/9;background:#000;border-radius:12px;overflow:hidden;border:1px solid var(--line)}
+.video-wrap video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.video-fallback{position:absolute;inset:0;display:none;place-items:center;text-align:center;background:linear-gradient(160deg,rgba(255,197,61,.10),rgba(255,71,87,.08));padding:20px}
+.video-fallback code{background:var(--panel-2);border:1px solid var(--line);padding:2px 6px;border-radius:6px;font-size:.72rem;color:var(--gold)}
+
 /* misc */
 .waiting{padding:34px 18px;text-align:center}
 .orbit{width:66px;height:66px;margin:0 auto 16px;border-radius:50%;border:3px solid rgba(201,242,77,.18);border-top-color:var(--lime);animation:spin 1.4s linear infinite;display:grid;place-items:center}
@@ -262,10 +279,10 @@ kbd{background:var(--panel-2);border:1px solid var(--line);padding:2px 6px;borde
 .intro-overlay{
   position:fixed;inset:0;z-index:1000;display:grid;place-items:center;overflow:hidden;
   background:
-    radial-gradient(1000px 700px at 50% 38%, rgba(155,123,255,.20), transparent 60%),
-    radial-gradient(900px 600px at 50% 120%, rgba(201,242,77,.12), transparent 60%),
-    radial-gradient(800px 500px at 90% 10%, rgba(75,214,232,.14), transparent 55%),
-    #050813;
+    radial-gradient(1000px 700px at 50% 38%, rgba(255,197,61,.20), transparent 60%),
+    radial-gradient(900px 600px at 50% 120%, rgba(255,71,87,.14), transparent 60%),
+    radial-gradient(800px 500px at 90% 10%, rgba(74,144,226,.16), transparent 55%),
+    #0c0604;
   text-align:center;padding:24px;
 }
 .intro-stage{position:absolute;inset:0;display:grid;place-items:center;padding:24px;opacity:0;pointer-events:none;transition:opacity .6s ease}
@@ -278,10 +295,10 @@ kbd{background:var(--panel-2);border:1px solid var(--line);padding:2px 6px;borde
 /* Stage 1 — FASCO AUTOMATION PRESENT (full text, big) */
 .intro-presenter h1{
   font-size:clamp(2.6rem,9vw,6.5rem);font-weight:900;letter-spacing:-.05em;line-height:1;margin:0;
-  background:linear-gradient(100deg,#ffffff,#c9f24d 55%,#4bd6e8);
+  background:linear-gradient(100deg,#ffffff,#ffc53d 55%,#ff4757);
   background-size:250% 100%;
   -webkit-background-clip:text;background-clip:text;color:transparent;
-  filter:drop-shadow(0 0 38px rgba(201,242,77,.4)) drop-shadow(0 0 80px rgba(75,214,232,.3));
+  filter:drop-shadow(0 0 38px rgba(255,197,61,.4)) drop-shadow(0 0 80px rgba(255,71,87,.3));
   animation:introShimmer 4s linear infinite, introHugePop .9s cubic-bezier(.2,1.2,.4,1) both;
 }
 .intro-presenter h1 .ltr{display:inline-block;opacity:0;transform:translateY(70px) scale(.6) rotate(-8deg);animation:introLetterBig .8s cubic-bezier(.2,1.3,.4,1) forwards}
@@ -292,15 +309,15 @@ kbd{background:var(--panel-2);border:1px solid var(--line);padding:2px 6px;borde
   display:inline-flex;align-items:center;gap:14px;margin-top:24px;
   font-size:clamp(1rem,3vw,1.7rem);font-weight:900;letter-spacing:.42em;text-transform:uppercase;color:var(--ink);
   padding:12px 26px;border-radius:999px;
-  background:linear-gradient(100deg,rgba(75,214,232,.18),rgba(155,123,255,.18));
-  border:1.5px solid rgba(75,214,232,.45);
-  box-shadow:0 0 40px rgba(75,214,232,.25),inset 0 0 24px rgba(75,214,232,.12);
+  background:linear-gradient(100deg,rgba(255,71,87,.18),rgba(74,144,226,.18));
+  border:1.5px solid rgba(255,197,61,.5);
+  box-shadow:0 0 40px rgba(255,197,61,.25),inset 0 0 24px rgba(255,197,61,.12);
   animation:tagPulse 2s ease-in-out infinite, fadeUp .9s 1.2s ease forwards;opacity:0;
 }
-.intro-tag::before{content:"✦";color:var(--cyan)}
-@keyframes tagPulse{0%,100%{box-shadow:0 0 40px rgba(75,214,232,.25),inset 0 0 24px rgba(75,214,232,.12)}50%{box-shadow:0 0 70px rgba(75,214,232,.5),0 0 110px rgba(155,123,255,.35),inset 0 0 24px rgba(75,214,232,.18)}}
+.intro-tag::before{content:"✦";color:var(--gold)}
+@keyframes tagPulse{0%,100%{box-shadow:0 0 40px rgba(255,197,61,.25),inset 0 0 24px rgba(255,197,61,.12)}50%{box-shadow:0 0 70px rgba(255,197,61,.5),0 0 110px rgba(255,71,87,.35),inset 0 0 24px rgba(255,197,61,.18)}}
 .intro-progress{width:min(420px,80vw);height:6px;border-radius:99px;background:rgba(255,255,255,.1);margin:38px auto 0;overflow:hidden}
-.intro-progress i{display:block;height:100%;width:0;border-radius:99px;background:linear-gradient(90deg,var(--lime),var(--cyan),var(--violet));box-shadow:0 0 20px rgba(201,242,77,.6);animation:introFill 10s linear forwards}
+.intro-progress i{display:block;height:100%;width:0;border-radius:99px;background:linear-gradient(90deg,var(--gold),var(--red),var(--blue));box-shadow:0 0 20px rgba(255,197,61,.6);animation:introFill 10s linear forwards}
 @keyframes introFill{to{width:100%}}
 .intro-orb{position:absolute;border-radius:50%;filter:blur(40px);opacity:.5;pointer-events:none;animation:orbFloat 7s ease-in-out infinite}
 @keyframes orbFloat{0%,100%{transform:translate(0,0) scale(1)}50%{transform:translate(20px,-30px) scale(1.25)}}
@@ -308,16 +325,16 @@ kbd{background:var(--panel-2);border:1px solid var(--line);padding:2px 6px;borde
 /* Stage 2 — MOREGROW POP QUIZ with logo */
 .intro-logo-img{
   width:clamp(140px,26vw,220px);height:clamp(140px,26vw,220px);object-fit:contain;margin:0 auto 26px;
-  filter:drop-shadow(0 0 50px rgba(201,242,77,.5)) drop-shadow(0 20px 50px rgba(0,0,0,.5));
+  filter:drop-shadow(0 0 50px rgba(255,197,61,.5)) drop-shadow(0 20px 50px rgba(255,71,87,.25));
   animation:logoPop .85s cubic-bezier(.2,1.5,.4,1) both;
 }
 @keyframes logoPop{0%{transform:scale(.2) rotate(-12deg);opacity:0}60%{transform:scale(1.16) rotate(0);opacity:1}100%{transform:scale(1);opacity:1}}
 .intro-brand{display:block;font-size:clamp(.9rem,2.2vw,1.3rem);font-weight:800;letter-spacing:.5em;text-transform:uppercase;color:var(--muted);margin-bottom:12px}
 .intro-title{font-size:clamp(2.8rem,11vw,6.5rem);font-weight:900;letter-spacing:-.06em;line-height:.95;margin:0}
 .intro-title .ltr{display:inline-block;opacity:0;transform:translateY(40px) rotate(-10deg);animation:introTitle .7s cubic-bezier(.2,1.25,.4,1) forwards}
-.intro-title .ltr.alt{background:linear-gradient(100deg,var(--violet),var(--cyan));-webkit-background-clip:text;background-clip:text;color:transparent}
+.intro-title .ltr.alt{background:linear-gradient(100deg,var(--red),var(--blue));-webkit-background-clip:text;background-clip:text;color:transparent}
 @keyframes introTitle{to{opacity:1;transform:translateY(0) rotate(0)}}
-.intro-sub{display:block;margin-top:20px;font-size:clamp(.8rem,2vw,1.1rem);font-weight:700;letter-spacing:.32em;text-transform:uppercase;color:var(--lime)}
+.intro-sub{display:block;margin-top:20px;font-size:clamp(.8rem,2vw,1.1rem);font-weight:700;letter-spacing:.32em;text-transform:uppercase;color:var(--gold)}
 
 .intro-overlay.fade-out{opacity:0;transition:opacity .6s ease}
 .intro-confetti{position:absolute;left:50%;top:50%;width:11px;height:15px;z-index:1;pointer-events:none;border-radius:2px;animation:introFall linear forwards}

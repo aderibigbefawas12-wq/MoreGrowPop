@@ -465,20 +465,53 @@ const MIME = {
   '.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=utf-8',
   '.js': 'text/javascript; charset=utf-8', '.json': 'application/json; charset=utf-8',
   '.svg': 'image/svg+xml', '.png': 'image/png', '.jpg': 'image/jpeg',
-  '.jpeg': 'image/jpeg', '.ico': 'image/x-icon', '.webmanifest': 'application/manifest+json'
+  '.jpeg': 'image/jpeg', '.ico': 'image/x-icon', '.webmanifest': 'application/manifest+json',
+  '.mp4': 'video/mp4', '.webm': 'video/webm', '.ogg': 'video/ogg', '.mp3': 'audio/mpeg'
 };
-function staticFile(res, pathname) {
+function staticFile(req, res, pathname) {
   const rel = PAGES[pathname] || pathname.replace(/^\/+/, '');
   const file = path.join(PUBLIC_DIR, rel);
   if (!file.startsWith(PUBLIC_DIR)) return send(res, 403, { error: 'Forbidden' });
-  fs.readFile(file, (err, data) => {
+  fs.stat(file, (err, stat) => {
     if (err) return send(res, 404, { error: 'Not found' });
-    res.writeHead(200, {
-      'Content-Type': MIME[path.extname(file)] || 'application/octet-stream',
-      'Cache-Control': 'no-store'
+    const ext = path.extname(file).toLowerCase();
+    const ctype = MIME[ext] || 'application/octet-stream';
+    // Support HTTP Range requests for video/audio so browsers can stream & seek.
+    const range = handleRange(res, req, file, stat, ctype);
+    if (range) return; // range response already sent
+    fs.readFile(file, (err, data) => {
+      if (err) return send(res, 404, { error: 'Not found' });
+      res.writeHead(200, {
+        'Content-Type': ctype,
+        'Content-Length': stat.size,
+        'Cache-Control': 'no-store'
+      });
+      res.end(data);
     });
-    res.end(data);
   });
+}
+function handleRange(res, req, file, stat, ctype) {
+  const range = req.headers['range'];
+  if (!range) return null;
+  const m = /bytes=(\d*)-(\d*)/.exec(range);
+  if (!m) return null;
+  let start = m[1] ? parseInt(m[1], 10) : 0;
+  let end = m[2] ? parseInt(m[2], 10) : stat.size - 1;
+  if (start >= stat.size || start > end) {
+    res.writeHead(416, { 'Content-Range': `bytes */${stat.size}` });
+    res.end();
+    return true;
+  }
+  end = Math.min(end, stat.size - 1);
+  res.writeHead(206, {
+    'Content-Type': ctype,
+    'Content-Range': `bytes ${start}-${end}/${stat.size}`,
+    'Content-Length': end - start + 1,
+    'Accept-Ranges': 'bytes',
+    'Cache-Control': 'no-store'
+  });
+  fs.createReadStream(file, { start, end }).pipe(res);
+  return true;
 }
 
 /* ------------------------------------------------------------------ server */
@@ -488,7 +521,7 @@ const server = http.createServer((req, res) => {
     api(req, res, url).catch(e => send(res, e.status || 400, { error: e.message || 'Server error' }));
     return;
   }
-  staticFile(res, url.pathname);
+  staticFile(req, res, url.pathname);
 });
 
 function shutdown() { try { if (saveTimer) { clearTimeout(saveTimer); saveTimer = null; } save(); } catch (_) {} process.exit(0); }

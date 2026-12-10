@@ -65,7 +65,7 @@
   }
 
   function burstConfetti(overlay) {
-    const colors = ['#c9f24d', '#4bd6e8', '#9b7bff', '#ffc955', '#ff6f83'];
+    const colors = ['#ffc53d', '#ff4757', '#4a90e2', '#ffb300', '#e63946'];
     for (let i = 0; i < 50; i++) {
       const d = document.createElement('div');
       d.className = 'intro-confetti';
