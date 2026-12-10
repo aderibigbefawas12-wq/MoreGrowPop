@@ -71,8 +71,8 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
 
   r = await call('/api/state', 'GET', null, players[0]);
   assert.equal(r.data.myAnswer.optionIndex, 1);
-  assert.equal(r.data.myAnswer.correct, null, 'own result must not be revealed while live');
-  console.log('✓ own result held until reveal');
+  assert.equal(r.data.myAnswer.correct, true, 'own result revealed immediately after answering');
+  console.log('✓ own result revealed immediately after answering');
 
   await call('/api/admin/close', 'POST', {}, admin);
   r = await call('/api/state', 'GET', null, players[0]);

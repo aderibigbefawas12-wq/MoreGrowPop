@@ -144,14 +144,12 @@ function renderMain() {
        </div>
        <p class="qtext">${esc(q.text)}</p>
        ${ansHtml}
-       ${answered && q.status === 'closed' ? `<div class="result ${my.correct ? 'good' : 'bad'} pop">
+       ${answered ? `<div class="result ${my.correct ? 'good' : 'bad'} pop">
            <div class="big">${my.correct ? '✓ Correct' : '✗ Wrong'}</div>
            <div class="pts">+${my.points} pts</div>
            <div class="small muted">${(my.ms / 1000).toFixed(1)}s ${speedLabel(my.ms / 1000)}</div>
-         </div>` : ''}
-       ${answered && q.status === 'live' ? `<div class="result bad" style="background:rgba(75,214,232,.10);border-color:rgba(75,214,232,.28)">
-           <div class="big" style="color:var(--cyan)">Answer sent</div>
-           <div class="small muted">Waiting for the host to close the question.</div>
+           ${!my.correct && q.type === 'text' && q.correctAnswer ? `<div class="small" style="margin-top:6px;color:var(--gold)">Correct answer: <b>${esc(q.correctAnswer)}</b></div>` : ''}
+           ${!my.correct && q.type === 'choice' && q.correctIndex != null ? `<div class="small" style="margin-top:6px;color:var(--gold)">Correct: <b>${String.fromCharCode(65 + q.correctIndex)} — ${esc(q.options[q.correctIndex])}</b></div>` : ''}
          </div>` : ''}
      </div>
      <div class="card">
@@ -204,15 +202,39 @@ function stopTimer() { if (ST.timer) { clearInterval(ST.timer); ST.timer = null;
 /* ---------- answering ---------- */
 async function pick(i) {
   if (ST.answered || !ST.q || ST.q.type !== 'choice') return;
-  try { await PQ.call('/api/answer', 'POST', { questionId: ST.q.id, optionIndex: i }); }
-  catch (err) { showError(err.message); }
+  try {
+    const res = await PQ.call('/api/answer', 'POST', { questionId: ST.q.id, optionIndex: i });
+    applyImmediateResult(res);
+  } catch (err) { showError(err.message); }
 }
 async function sendText() {
   if (ST.answered || !ST.q || ST.q.type !== 'text') return;
   const v = $('textAnswer').value.trim();
   if (!v) { showError('Type an answer first.'); return; }
-  try { await PQ.call('/api/answer', 'POST', { questionId: ST.q.id, textAnswer: v }); }
-  catch (err) { showError(err.message); }
+  try {
+    const res = await PQ.call('/api/answer', 'POST', { questionId: ST.q.id, textAnswer: v });
+    applyImmediateResult(res);
+  } catch (err) { showError(err.message); }
+}
+
+// Apply the server's immediate answer result so the player sees their verdict
+// and (if wrong) the correct answer right away — no waiting for close.
+function applyImmediateResult(res) {
+  ST.answered = true;
+  ST.meCorrect = res.correct;
+  ST.meGained = res.points;
+  ST.meSeconds = res.seconds;
+  ST.meAnswer = res.textAnswer != null ? res.textAnswer
+    : (ST.q.options[res.optionIndex] != null ? ST.q.options[res.optionIndex] : '');
+  if (ST.q.type === 'choice') ST.picked = res.optionIndex;
+  // Show the correct answer on the player's board immediately.
+  if (res.correctIndex != null) ST.q.correctIndex = res.correctIndex;
+  if (res.correctAnswer != null) ST.q.correctAnswer = res.correctAnswer;
+  stopTimer();
+  renderMain();
+  if (res.correct) { if (typeof PQ.confetti === 'function') PQ.confetti(); }
+  // Re-fetch fresh standings so the rank updates immediately.
+  PQ.call('/api/state').then(s => { ST.last = s; renderMain(); }).catch(() => {});
 }
 
 /* ---------- state application ---------- */
@@ -229,11 +251,8 @@ function applyState(s) {
     startTimer();
   }
   renderMain();
-  if (answered && oldQ && oldQ.id === s.question.id && s.question.status === 'closed' && !document.getElementById('ring')) {
-    // result already rendered; fine
-  }
   // celebration when correct result appears
-  if (answered && s.myAnswer && s.myAnswer.correct && s.question && s.question.status === 'closed') {
+  if (answered && s.myAnswer && s.myAnswer.correct) {
     if (!ST._celebrated || ST._celebrated !== s.question.id) { ST._celebrated = s.question.id; PQ.confetti(); }
   }
 }

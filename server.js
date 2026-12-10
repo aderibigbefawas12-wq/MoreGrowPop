@@ -100,15 +100,18 @@ function pointsForCorrect(ms) {
   return 10; // 15–30s window
 }
 
-/* Scoreboard is cached and invalidated on any change. */
+/* Scoreboard is cached and invalidated on any change.
+ * Counts closed questions AND the live question, so the admin leaderboard
+ * moves the moment a player answers — live ranking, not just at close. */
 let scoreboardCache = null;
 function invalidateScoreboard() { scoreboardCache = null; }
 function scoreboard() {
   if (scoreboardCache) return scoreboardCache;
-  const closed = db.questions.filter(q => q.status === 'closed');
+  const liveId = db.currentQuestionId;
+  const counted = db.questions.filter(q => q.status === 'closed' || q.id === liveId);
   const board = db.players.map(p => {
     let points = 0, correct = 0, answered = 0, totalMs = 0;
-    for (const q of closed) {
+    for (const q of counted) {
       const r = q.responses[p.id];
       if (!r) continue;
       answered++; totalMs += r.ms; points += r.points;
@@ -135,11 +138,15 @@ function distribution(q) {
   return counts;
 }
 
-function publicQuestion(role) {
+function publicQuestion(role, playerId) {
   const q = currentQ();
   if (!q) return null;
   const isAdmin = role === 'admin';
   const revealed = q.status === 'closed';
+  // A player who has already answered sees the correct answer immediately —
+  // so wrong-answerers get the right answer on their board without waiting.
+  const playerAnswered = !!(playerId && q.responses[playerId]);
+  const revealToPlayer = revealed || playerAnswered;
   const base = {
     id: q.id, text: q.text, type: q.type,
     durationSec: q.durationSec, openedAt: q.openedAt,
@@ -149,12 +156,11 @@ function publicQuestion(role) {
     totalPlayers: db.players.length
   };
   if (q.type === 'text') {
-    // Only reveal the answer after close (or to admin).
     return {
       ...base,
       options: null,
-      correctAnswer: (revealed || isAdmin) ? q.correctAnswer : null,
-      correctCount: (revealed || isAdmin)
+      correctAnswer: (revealToPlayer || isAdmin) ? q.correctAnswer : null,
+      correctCount: (revealToPlayer || isAdmin)
         ? Object.values(q.responses || {}).filter(r => r.correct).length : null
     };
   }
@@ -162,9 +168,9 @@ function publicQuestion(role) {
   return {
     ...base,
     options: q.options,
-    correctIndex: (revealed || isAdmin) ? q.correctIndex : null,
-    distribution: (revealed || isAdmin) ? distribution(q) : null,
-    correctCount: (revealed || isAdmin)
+    correctIndex: (revealToPlayer || isAdmin) ? q.correctIndex : null,
+    distribution: (revealToPlayer || isAdmin) ? distribution(q) : null,
+    correctCount: (revealToPlayer || isAdmin)
       ? Object.values(q.responses || {}).filter(r => r.correct).length : null
   };
 }
@@ -173,17 +179,20 @@ function myHistory(playerId, role) {
   return db.questions.map(q => {
     const r = q.responses[playerId];
     const revealed = q.status === 'closed';
+    // A player sees their own result (and the correct answer) the moment they
+    // answer — even while the question is still live. Others must wait for close.
+    const selfRevealed = revealed || !!r;
     const base = {
       number: q.number, text: q.text, type: q.type, status: q.status,
-      correct: r ? (revealed ? r.correct : null) : null,
-      points: r ? (revealed ? r.points : null) : null,
+      correct: r ? (selfRevealed ? r.correct : null) : null,
+      points: r ? (selfRevealed ? r.points : null) : null,
       ms: r ? r.ms : null
     };
     if (q.type === 'text') {
-      base.correctAnswer = (revealed || role === 'admin') ? q.correctAnswer : null;
+      base.correctAnswer = (selfRevealed || role === 'admin') ? q.correctAnswer : null;
       base.playerAnswer = r ? r.textAnswer : null;
     } else {
-      base.correctIndex = (revealed || role === 'admin') ? q.correctIndex : null;
+      base.correctIndex = (selfRevealed || role === 'admin') ? q.correctIndex : null;
       base.optionIndex = r ? r.optionIndex : null;
     }
     return base;
@@ -208,16 +217,18 @@ function stateFor(role, playerId) {
     totalQuestions: db.questions.length,
     leaderboard,
     me: me || null,
-    question: publicQuestion(role),
+    question: publicQuestion(role, playerId),
     myAnswer: null,
     myHistory: role === 'player' ? myHistory(playerId, role) : null
   };
   if (q && playerId && q.responses[playerId]) {
     const r = q.responses[playerId];
+    // Reveal the player's own result immediately after they answer —
+    // no need to wait for the question to close.
     s.myAnswer = {
       ms: r.ms,
-      correct: q.status === 'closed' ? r.correct : null,
-      points: q.status === 'closed' ? r.points : null
+      correct: r.correct,
+      points: r.points
     };
     if (q.type === 'text') {
       s.myAnswer.textAnswer = r.textAnswer;
@@ -382,7 +393,24 @@ async function api(req, res, url) {
     }
     q.responses[id.playerId] = resp;
     commit();
-    return send(res, 200, { ok: true });
+    // Return the player's result immediately so they see whether they were
+    // right and (if wrong) the correct answer — no waiting for close.
+    const result = {
+      ok: true,
+      correct,
+      points: resp.points,
+      seconds: Math.round((ms / 1000) * 10) / 10,
+      questionId: q.id
+    };
+    if (q.type === 'text') {
+      result.textAnswer = resp.textAnswer;
+      result.correctAnswer = q.correctAnswer;
+    } else {
+      result.optionIndex = resp.optionIndex;
+      result.correctIndex = q.correctIndex;
+      result.correctOption = q.options[q.correctIndex];
+    }
+    return send(res, 200, result);
   }
 
   if (p === '/api/admin/question' && req.method === 'POST') {

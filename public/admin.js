@@ -76,20 +76,26 @@ function renderQuestion(q) {
      <div class="qnum">Question ${q.number} · ${q.type === 'choice' ? 'Choice' : 'Typed answer'}</div>
      <p class="qtext">${esc(q.text)}</p>
      ${ans}
-     <div class="hint">${live ? 'Players are answering. Close to reveal results & score.' : 'Closed — results and scoring are final.'}</div>`;
+     <div class="hint">${live ? 'Ranking is updating live as players answer — the board moves the moment someone scores. Close to finalise.' : 'Closed — results and scoring are final.'}</div>`;
   $('clearQ').onclick = () => { $('questionCard').innerHTML = '<h2 class="muted">Nothing live right now.</h2>'; };
 }
 
 function renderBoard(s) {
   const board = $('board');
+  const isLive = s.question && s.question.status === 'live';
   if (!s.leaderboard.length) { board.innerHTML = '<div class="empty">No players yet. Share the live link.</div>'; return; }
-  board.innerHTML = s.leaderboard.slice(0, 12).map((p, i) =>
-    `<div class="lbrow">
-       <div class="rank">${i + 1}</div>
-       <div><div class="lbname">${esc(p.name)}</div>
-         <div class="lbmeta">${p.correct} correct · ${p.answered} answered</div></div>
-       <div class="lbpts">${p.points}<span> pts</span></div>
-     </div>`).join('');
+  // Title reflects whether ranking is moving live or finalised.
+  const title = isLive
+    ? '<h2 style="margin:0">🏆 Live Ranking</h2><span class="tag live"><span class="dot pulse"></span> updating</span>'
+    : '<h2 style="margin:0">🏆 Ranking</h2><span class="tag">final</span>';
+  board.innerHTML = `<div class="spread" style="margin-bottom:8px">${title}</div>` +
+    s.leaderboard.slice(0, 12).map((p, i) =>
+      `<div class="lbrow ${i < 3 ? 'top' : ''}">
+         <div class="rank">${i === 0 ? '🥇' : i === 1 ? '🥈' : i === 2 ? '🥉' : i + 1}</div>
+         <div><div class="lbname">${esc(p.name)}</div>
+           <div class="lbmeta">${p.correct} correct · ${p.answered} answered</div></div>
+         <div class="lbpts">${p.points}<span> pts</span></div>
+       </div>`).join('');
 }
 
 function renderHist(s) {
