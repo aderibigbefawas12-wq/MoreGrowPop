@@ -142,6 +142,8 @@ async function login(e) {
     const res = await PQ.call('/api/admin/login', 'POST', { code });
     PQ.setToken(res.token, 'admin');
     sessionStorage.setItem('mgpq_admin', '1');
+    const errEl = $('error');
+    if (errEl) { errEl.classList.remove('show'); errEl.textContent = ''; }
     renderShell();
     await render();
     connectStream();
@@ -194,21 +196,14 @@ function renderShell() {
            <div class="board" id="board"></div>
          </div>
        </div>
-       <!-- RIGHT: video feed + live + session -->
+       <!-- RIGHT: live question + history + session -->
        <div style="flex:0 0 350px;display:flex;flex-direction:column;gap:10px">
-         <div class="card video-panel">
-           <div class="section-title"><h2>🎬 Quiz feed</h2><span class="tag live"><span class="dot pulse"></span> Live</span></div>
-           <div class="divider"></div>
-           <div class="video-wrap">
-             <video id="quizVideo" controls playsinline loop muted preload="metadata" style="width:100%;border-radius:12px;background:#000;display:block"></video>
-             <div class="video-fallback" id="videoFallback">
-               <div class="orbit"><span>🎬</span></div>
-               <p class="small">Drop your video at <code>public/video.mp4</code></p>
-               <p class="tiny muted">to show players live beside the console.</p>
-             </div>
-           </div>
-         </div>
          <div class="card violet" id="questionCard"></div>
+         <div class="card">
+           <div class="section-title"><h2>Questions</h2><span class="chip" id="qCount"></span></div>
+           <div class="divider"></div>
+           <div class="hist" id="hist"></div>
+         </div>
          <div class="card flat danger">
            <div class="section-title"><h2>Session</h2></div>
            <div class="divider"></div>
@@ -228,17 +223,7 @@ function renderShell() {
   $('closeBtn').onclick = closeQuestion;
   $('resetBtn').onclick = resetScores;
   $('wipeBtn').onclick = wipe;
-  setupVideo();
   renderLive();
-}
-
-function setupVideo() {
-  const v = $('quizVideo');
-  const fb = $('videoFallback');
-  if (!v) return;
-  v.src = '/video.mp4';
-  v.addEventListener('loadeddata', () => { if (fb) fb.style.display = 'none'; });
-  v.addEventListener('error', () => { if (fb) fb.style.display = 'grid'; v.style.display = 'none'; });
 }
 
 async function closeQuestion() {
@@ -263,12 +248,9 @@ function connectStream() {
 async function init() {
   await PQ.intro().catch(() => {});
   PQ.use('admin');
-  if (PQ.getToken()) {
-    renderShell();
-    connectStream();
-    render().catch(() => {});
-    return;
-  }
+  // Always require the host code — never auto-skip into the console,
+  // even if a token is already stored in localStorage.
+  PQ.clearToken();
   $('app').innerHTML =
     `<div class="card">
        <div class="row" style="justify-content:center;margin-bottom:10px"><span class="logo"><span>M</span></span></div>
