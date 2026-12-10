@@ -2,12 +2,15 @@
  * Run: node server.js   (then open http://localhost:3000)
  * Env: PORT, ADMIN_CODE (default EVENT2026)
  *
- * Scoring (correct answers only, by how fast you answered):
- *   0–5s   → 10 marks
- *   5–15s  → 5 marks
- *   15–30s → 2 marks
- *   30–60s → 1 mark
- * Max answer time is 60 seconds. Wrong / no answer → 0.
+ * Question types (host chooses):
+ *   - choice: 4 options, one correct
+ *   - text:   free-text answer, player types it in
+ *
+ * Scoring (correct answer only, max 30 seconds):
+ *   0–5s   → 15 marks (10 base + 5 speed bonus)
+ *   5–15s  → 12 marks (10 base + 2 speed bonus)
+ *   15–30s → 10 marks (10 base, no bonus)
+ *   Wrong / no answer → 0
  */
 const http = require('http');
 const fs = require('fs');
@@ -20,7 +23,7 @@ const ADMIN_CODE = process.env.ADMIN_CODE || 'EVENT2026';
 const PUBLIC_DIR = path.join(__dirname, 'public');
 const DATA_DIR = path.join(__dirname, 'data');
 const DB_FILE = path.join(DATA_DIR, 'db.json');
-const MAX_DURATION = 60; // one minute — hard cap on answer time
+const MAX_DURATION = 30; // hard cap on answer time
 
 /* ---------------------------------------------------------------- storage */
 function load() {
@@ -31,7 +34,7 @@ function load() {
     return d;
   } catch (_) {
     return {
-      eventName: 'Pop Quiz Live',
+      eventName: 'MoreGrow Pop Quiz',
       players: [],
       questions: [],
       currentQuestionId: null,
@@ -48,12 +51,8 @@ function save() {
     const tmp = DB_FILE + '.tmp';
     fs.writeFileSync(tmp, JSON.stringify(db));
     fs.renameSync(tmp, DB_FILE);
-  } catch (e) {
-    console.error('save error:', e.message);
-  }
+  } catch (e) { console.error('save error:', e.message); }
 }
-// Debounced persistence: many answers can arrive at once — coalesce writes so
-// we never hammer the disk when a whole room answers at the same second.
 function saveDebounced() {
   if (saveTimer) return;
   saveTimer = setTimeout(() => { saveTimer = null; save(); }, 250);
@@ -79,17 +78,29 @@ rebuildIndexes();
 const currentQ = () => db.questions.find(q => q.id === db.currentQuestionId) || null;
 const deadline = q => q.openedAt + q.durationSec * 1000;
 
+// Normalise a typed answer for comparison.
+function normAnswer(s) {
+  return String(s || '').trim().toLowerCase().replace(/\s+/g, ' ').replace(/[.,!?;:'"]/g, '').trim();
+}
+// Does the player's typed answer match the correct answer?
+function textMatches(player, correct) {
+  const p = normAnswer(player);
+  const c = normAnswer(correct);
+  if (!p || !c) return false;
+  if (p === c) return true;
+  // Allow partial: player wrote more detail but includes the answer.
+  return p.includes(c) || c.includes(p);
+}
+
 // Marks for a CORRECT answer, tiered by how quickly it was submitted.
 function pointsForCorrect(ms) {
   const t = ms / 1000;
-  if (t <= 5) return 10;
-  if (t <= 15) return 5;
-  if (t <= 30) return 2;
-  return 1; // correct, but answered in the 30–60s window
+  if (t <= 5) return 15;
+  if (t <= 15) return 12;
+  return 10; // 15–30s window
 }
 
-/* Scoreboard is cached and invalidated on any change — recomputing
- * players × questions for every client on every broadcast would not scale. */
+/* Scoreboard is cached and invalidated on any change. */
 let scoreboardCache = null;
 function invalidateScoreboard() { scoreboardCache = null; }
 function scoreboard() {
@@ -129,18 +140,28 @@ function publicQuestion(role) {
   if (!q) return null;
   const isAdmin = role === 'admin';
   const revealed = q.status === 'closed';
-  return {
-    id: q.id,
-    text: q.text,
-    options: q.options,
-    durationSec: q.durationSec,
-    openedAt: q.openedAt,
-    closedAt: q.closedAt || null,
-    status: q.status,
-    autoClosed: !!q.autoClosed,
+  const base = {
+    id: q.id, text: q.text, type: q.type,
+    durationSec: q.durationSec, openedAt: q.openedAt,
+    closedAt: q.closedAt || null, status: q.status, autoClosed: !!q.autoClosed,
     number: q.number,
     responseCount: Object.keys(q.responses || {}).length,
-    totalPlayers: db.players.length,
+    totalPlayers: db.players.length
+  };
+  if (q.type === 'text') {
+    // Only reveal the answer after close (or to admin).
+    return {
+      ...base,
+      options: null,
+      correctAnswer: (revealed || isAdmin) ? q.correctAnswer : null,
+      correctCount: (revealed || isAdmin)
+        ? Object.values(q.responses || {}).filter(r => r.correct).length : null
+    };
+  }
+  // choice question
+  return {
+    ...base,
+    options: q.options,
     correctIndex: (revealed || isAdmin) ? q.correctIndex : null,
     distribution: (revealed || isAdmin) ? distribution(q) : null,
     correctCount: (revealed || isAdmin)
@@ -148,21 +169,24 @@ function publicQuestion(role) {
   };
 }
 
-// The player's OWN results only — never another player's data.
 function myHistory(playerId, role) {
   return db.questions.map(q => {
     const r = q.responses[playerId];
     const revealed = q.status === 'closed';
-    return {
-      number: q.number,
-      text: q.text,
-      status: q.status,
-      correctIndex: (revealed || role === 'admin') ? q.correctIndex : null,
-      optionIndex: r ? r.optionIndex : null,
+    const base = {
+      number: q.number, text: q.text, type: q.type, status: q.status,
       correct: r ? (revealed ? r.correct : null) : null,
       points: r ? (revealed ? r.points : null) : null,
       ms: r ? r.ms : null
     };
+    if (q.type === 'text') {
+      base.correctAnswer = (revealed || role === 'admin') ? q.correctAnswer : null;
+      base.playerAnswer = r ? r.textAnswer : null;
+    } else {
+      base.correctIndex = (revealed || role === 'admin') ? q.correctIndex : null;
+      base.optionIndex = r ? r.optionIndex : null;
+    }
+    return base;
   }).reverse();
 }
 
@@ -171,8 +195,6 @@ function stateFor(role, playerId) {
   const board = scoreboard();
   const me = playerId ? board.find(p => p.id === playerId) : null;
 
-  // What each role is allowed to see. Players and landing guests get ONLY
-  // their own row — never the full ranking of other people.
   let leaderboard;
   if (role === 'admin' || role === 'screen') leaderboard = board;
   else if (role === 'player') leaderboard = me ? [me] : [];
@@ -192,19 +214,23 @@ function stateFor(role, playerId) {
   };
   if (q && playerId && q.responses[playerId]) {
     const r = q.responses[playerId];
-    // Never reveal correctness to a player while the question is live.
     s.myAnswer = {
-      optionIndex: r.optionIndex,
       ms: r.ms,
       correct: q.status === 'closed' ? r.correct : null,
       points: q.status === 'closed' ? r.points : null
     };
+    if (q.type === 'text') {
+      s.myAnswer.textAnswer = r.textAnswer;
+    } else {
+      s.myAnswer.optionIndex = r.optionIndex;
+    }
   }
   if (role === 'admin') {
     s.admin = {
       history: db.questions.map(x => ({
-        id: x.id, number: x.number, text: x.text, status: x.status,
+        id: x.id, number: x.number, text: x.text, type: x.type, status: x.status,
         correctIndex: x.correctIndex, options: x.options,
+        correctAnswer: x.correctAnswer,
         responses: Object.keys(x.responses || {}).length,
         correctCount: Object.values(x.responses || {}).filter(r => r.correct).length,
         durationSec: x.durationSec
@@ -226,7 +252,6 @@ function autoClose() {
   return true;
 }
 
-/* Persist + invalidate caches + broadcast in one place. */
 function commit() {
   invalidateScoreboard();
   saveDebounced();
@@ -284,7 +309,6 @@ function identify(req, url) {
   if (t && db.adminToken && t === db.adminToken) return { role: 'admin', playerId: null };
   const p = playerByToken.get(t);
   if (p) return { role: 'player', playerId: p.id };
-  // The projector display opens as a host-controlled "screen" role.
   if (url.searchParams.get('screen') === '1') return { role: 'screen', playerId: null };
   return { role: 'guest', playerId: null };
 }
@@ -341,13 +365,22 @@ async function api(req, res, url) {
     if (!q || q.status !== 'live') fail('No question is live right now.');
     if (Date.now() >= deadline(q)) { autoClose(); fail('Time is up for this question.'); }
     if (q.responses[id.playerId]) fail('You already answered this one.');
-    const optionIndex = Number(b.optionIndex);
-    if (!Number.isInteger(optionIndex) || optionIndex < 0 || optionIndex > 3) fail('Invalid answer.');
     const now = Date.now();
     const ms = Math.max(0, now - q.openedAt);
-    const correct = optionIndex === q.correctIndex;
-    const points = correct ? pointsForCorrect(ms) : 0;
-    q.responses[id.playerId] = { optionIndex, ms, correct, points, at: now };
+    let correct;
+    let resp;
+    if (q.type === 'text') {
+      const textAnswer = String(b.textAnswer || '').trim().slice(0, 200);
+      if (!textAnswer) fail('Please type your answer.');
+      correct = textMatches(textAnswer, q.correctAnswer);
+      resp = { textAnswer, ms, correct, points: correct ? pointsForCorrect(ms) : 0, at: now };
+    } else {
+      const optionIndex = Number(b.optionIndex);
+      if (!Number.isInteger(optionIndex) || optionIndex < 0 || optionIndex > 3) fail('Invalid answer.');
+      correct = optionIndex === q.correctIndex;
+      resp = { optionIndex, ms, correct, points: correct ? pointsForCorrect(ms) : 0, at: now };
+    }
+    q.responses[id.playerId] = resp;
     commit();
     return send(res, 200, { ok: true });
   }
@@ -355,16 +388,27 @@ async function api(req, res, url) {
   if (p === '/api/admin/question' && req.method === 'POST') {
     needAdmin(id);
     const text = String(b.text || '').trim().slice(0, 400);
-    const options = (Array.isArray(b.options) ? b.options : []).map(o => String(o || '').trim().slice(0, 120));
-    const correctIndex = Number(b.correctIndex);
+    const type = String(b.type || 'choice').trim();
     const durationSec = clamp(Number(b.durationSec) || 30, 10, MAX_DURATION);
     if (text.length < 5) fail('Write a question first.');
-    if (options.length !== 4 || options.some(o => !o)) fail('Fill in all four answer options.');
-    if (!Number.isInteger(correctIndex) || correctIndex < 0 || correctIndex > 3) fail('Pick the correct answer.');
+    if (type !== 'choice' && type !== 'text') fail('Invalid question type.');
+
+    let correctIndex = null, options = null, correctAnswer = null;
+    if (type === 'choice') {
+      options = (Array.isArray(b.options) ? b.options : []).map(o => String(o || '').trim().slice(0, 120));
+      correctIndex = Number(b.correctIndex);
+      if (options.length !== 4 || options.some(o => !o)) fail('Fill in all four answer options.');
+      if (!Number.isInteger(correctIndex) || correctIndex < 0 || correctIndex > 3) fail('Pick the correct answer.');
+    } else {
+      correctAnswer = String(b.correctAnswer || '').trim().slice(0, 200);
+      if (!correctAnswer) fail('Enter the correct answer for a text question.');
+    }
+
     const prev = currentQ();
     if (prev && prev.status === 'live') { prev.status = 'closed'; prev.closedAt = Date.now(); }
     const q = {
-      id: uid(), number: db.questions.length + 1, text, options, correctIndex,
+      id: uid(), number: db.questions.length + 1, text, type,
+      options, correctIndex, correctAnswer,
       durationSec, status: 'live', openedAt: Date.now(), closedAt: null, responses: {}
     };
     db.questions.push(q);
@@ -420,7 +464,8 @@ const PAGES = {
 const MIME = {
   '.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=utf-8',
   '.js': 'text/javascript; charset=utf-8', '.json': 'application/json; charset=utf-8',
-  '.svg': 'image/svg+xml', '.png': 'image/png', '.ico': 'image/x-icon', '.webmanifest': 'application/manifest+json'
+  '.svg': 'image/svg+xml', '.png': 'image/png', '.jpg': 'image/jpeg',
+  '.jpeg': 'image/jpeg', '.ico': 'image/x-icon', '.webmanifest': 'application/manifest+json'
 };
 function staticFile(res, pathname) {
   const rel = PAGES[pathname] || pathname.replace(/^\/+/, '');
@@ -446,13 +491,12 @@ const server = http.createServer((req, res) => {
   staticFile(res, url.pathname);
 });
 
-// Flush any debounced save on exit so nothing is lost.
 function shutdown() { try { if (saveTimer) { clearTimeout(saveTimer); saveTimer = null; } save(); } catch (_) {} process.exit(0); }
 process.on('SIGINT', shutdown);
 process.on('SIGTERM', shutdown);
 
 setInterval(() => { if (autoClose()) broadcast(); }, 400);
 server.listen(PORT, HOST, () => {
-  console.log(`Pop Quiz Live running on http://${HOST}:${PORT}`);
+  console.log(`MoreGrow Pop Quiz running on http://${HOST}:${PORT}`);
   console.log(`Host code: ${ADMIN_CODE}  ·  Max answer time: ${MAX_DURATION}s`);
 });

@@ -35,8 +35,8 @@ PORT=3000 ADMIN_CODE=MySecret123 node server.js
 1. **Start the server** and open `/admin` on the host's laptop. Log in with the host code.
 2. **Generate live link:** click **🎯 Generate live link** in the console. It shows the join URL (`http://your-host/`) — copy it and send it to everyone (WhatsApp, slide, printed card).
 3. **Players sign up** via that link with a display name, email/phone, 4-digit PIN and optional table/team. They land on `/play` and see **only their own board** — their rank, their marks, their results. They cannot see other players' boards or the admin console.
-4. **Drop a question:** in `/admin`, type the question, fill in 4 options, tick the correct one, pick a time limit (up to 60s) and hit **Push question live**. Every connected player sees it instantly.
-5. **Players race:** one tap locks their answer. They see "locked in" but **not** whether they were right — so nobody can shout the answer across the room.
+4. **Drop a question:** in `/admin`, the host decides the question type — **Choice** (4 options, tick the correct one) or **Typed answer** (players type their answer; the host enters the correct answer). Pick a time limit (up to 30s) and hit **Ask Question**. Every connected player sees it instantly.
+5. **Players race:** they pick an option or type their answer. One submission locks it in. They see "answer sent" but **not** whether they were right — so nobody can shout the answer across the room. Typed-answer matching ignores capitals, spacing and punctuation.
 6. **Reveal:** when the timer ends (automatic) or the host clicks **Reveal answer now**, every player sees the correct answer, their own marks, and their updated rank on their own board.
 7. Repeat. The host's board accumulates the full ranking across all questions.
 
@@ -46,13 +46,12 @@ PORT=3000 ADMIN_CODE=MySecret123 node server.js
 
 | You answered correctly in… | Marks |
 |---|---|
-| 0–5 seconds | **10** |
-| 5–15 seconds | **5** |
-| 15–30 seconds | **2** |
-| 30–60 seconds | **1** |
+| 0–5 seconds | **15** (10 + 5 speed bonus) |
+| 5–15 seconds | **12** (10 + 2 speed bonus) |
+| 15–30 seconds | **10** |
 | Wrong answer, or no answer | **0** |
 
-- **Max answer time is 60 seconds** — enforced server-side, so even a huge time value is capped.
+- **Max answer time is 30 seconds** — enforced server-side, so even a huge time value is capped.
 - Ranking ties break on: total marks → total correct → faster average answer time → name.
 - Only **closed** questions count, so live answers can't leak who is winning mid-question.
 
@@ -103,7 +102,7 @@ PORT=3000 ADMIN_CODE=MySecret123 node server.js
 
 ```bash
 node smoke-test.js    # end-to-end: signup, privacy, scoring, cap, reveal
-node tier-test.js     # verifies the 10/5/2/1 speed tiers (~40s runtime)
+node tier-test.js     # verifies the 15/12/10 speed tiers (~30s runtime)
 node load-test.js     # 200 concurrent players — no breakage
 ```
 
@@ -111,7 +110,7 @@ node load-test.js     # 200 concurrent players — no breakage
 
 ## Assumptions (easy to change)
 
-- **Multiple choice, 4 options, one correct answer.**
+- **Two question types, host-chosen per question:** choice (4 options, one correct) or typed answer (player types; server matches ignoring case/spacing/punctuation).
 - **Self-serve sign-up with a 4-digit PIN** instead of emailed passwords — fast on a phone, no email service needed.
 - **One host account** controlled by a shared code.
 - **Automatic reveal when the timer ends**, with an optional early reveal button.

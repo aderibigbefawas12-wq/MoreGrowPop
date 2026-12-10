@@ -9,7 +9,6 @@ const call = async (path, method = 'GET', payload, token) => {
   });
   return { status: r.status, data: await r.json() };
 };
-const sleep = ms => new Promise(r => setTimeout(r, ms));
 
 (async () => {
   const admin = (await call('/api/admin/login', 'POST', { code: 'EVENT2026' })).data.token;
@@ -28,12 +27,15 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
 
   await call('/api/admin/question', 'POST', {
     text: 'Load test question — everyone answer at once?',
-    options: ['A', 'B', 'C', 'D'], correctIndex: 1, durationSec: 60
+    options: ['A', 'B', 'C', 'D'], correctIndex: 1, type: 'choice', durationSec: 30
   }, admin);
+
+  // Grab the question id so each answer references it.
+  const qid = (await call('/api/state', 'GET', null, admin)).data.question.id;
 
   // All 200 answer in parallel; ~half pick the correct option.
   const answers = await Promise.all(
-    toks.map((t, i) => call('/api/answer', 'POST', { optionIndex: i % 2 === 0 ? 1 : 0 }, t))
+    toks.map((t, i) => call('/api/answer', 'POST', { questionId: qid, optionIndex: i % 2 === 0 ? 1 : 0 }, t))
   );
   assert.ok(answers.every(a => a.status === 200), 'all answers should succeed');
   console.log(`✓ ${N} concurrent answers recorded`);
@@ -43,12 +45,12 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
   assert.equal(st.totalPlayers, N);
   assert.equal(st.leaderboard.length, N, 'board must contain every player');
   const totalPoints = st.leaderboard.reduce((s, p) => s + p.points, 0);
-  // 100 players answered correctly within 5s → 10 each = 1000.
-  assert.ok(totalPoints === 1000, 'total points should be 1000, got ' + totalPoints);
-  assert.equal(st.leaderboard[0].points, 10);
+  // 100 players answered correctly fast (≤5s) → 15 each = 1500.
+  assert.ok(totalPoints === 1500, 'total points should be 1500, got ' + totalPoints);
+  assert.equal(st.leaderboard[0].points, 15);
   assert.equal(st.leaderboard[0].correct, 1);
-  // Top 100 all have 10 (fast correct), bottom 100 have 0 (wrong).
-  assert.equal(st.leaderboard[99].points, 10);
+  // Top 100 all have 15 (fast correct), bottom 100 have 0 (wrong).
+  assert.equal(st.leaderboard[99].points, 15);
   assert.equal(st.leaderboard[100].points, 0);
   console.log(`✓ board stable under load: ${N} players, ${totalPoints} total marks, top=${st.leaderboard[0].points}`);
 
