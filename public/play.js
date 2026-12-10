@@ -42,7 +42,16 @@ function nameForm(mode, msg) {
       PQ.setToken(res.token, 'player');
       sessionStorage.setItem('mgpq_player', '1');
       await render();
-    } catch (err) { showError(err.message); }
+    } catch (err) {
+      showError(err.message);
+      // If sign-up says the email is already registered, jump to login mode
+      // and pre-fill the email so the player isn't stuck.
+      if (mode === 'signup' && /already registered/i.test(err.message)) {
+        const contact = payload.contact;
+        setTimeout(() => nameForm('login', 'Welcome back — enter your PIN to continue.'), 1200);
+        setTimeout(() => { const c = $('fContact'); if (c) { c.value = contact; } }, 1300);
+      }
+    }
   };
   setTimeout(() => { (mode === 'login' ? $('fContact') : $('fName')).focus(); }, 50);
 }
@@ -73,12 +82,45 @@ function rankOf() {
   return String(ST.last.leaderboard.findIndex(p => p.id === ST.last.me.id) + 1);
 }
 
+/* Standings card HTML — separated so it can be refreshed on its own
+   without disturbing the question/answer input the player is typing in. */
+function standingsCard(s) {
+  return `<div class="card" id="standingsCard">
+      <div class="section-title"><h2>Your Standing</h2></div>
+      <div class="divider"></div>
+      <div class="stat-row">
+        <div class="stat"><div class="n lime">${s.me.points}</div><div class="l">Points</div></div>
+        <div class="stat"><div class="n cyan">${s.me.answered}</div><div class="l">Answered</div></div>
+        <div class="stat"><div class="n violet">${s.me.correct}</div><div class="l">Correct</div></div>
+        <div class="stat"><div class="n coral">${rankOf()}</div><div class="l">Rank</div></div>
+      </div>
+    </div>`;
+}
+
+/* Refresh only the standings card — cheap, never touches the input.
+   Debounced so a burst of SSE events (many players answering at once)
+   coalesces into one DOM update instead of rapid swaps. */
+function renderStandings() {
+  if (renderStandings._t) clearTimeout(renderStandings._t);
+  renderStandings._t = setTimeout(() => {
+    const host = $('standingsCard');
+    if (host) host.outerHTML = standingsCard(ST.last);
+    renderStandings._t = null;
+  }, 150);
+}
+
 function renderMain() {
   const body = $('mainBody');
   const s = ST.last;
   const q = s.question;
   const my = s.myAnswer;
   const answered = !!(my && (my.optionIndex != null || my.textAnswer != null));
+
+  // Preserve whatever the player has already typed + focus, so a full rebuild
+  // (rare) never wipes their in-progress answer.
+  const ta = $('textAnswer');
+  const typed = ta ? ta.value : '';
+  const hadFocus = ta && document.activeElement === ta;
 
   if (!q) {
     body.innerHTML =
@@ -87,15 +129,8 @@ function renderMain() {
          <h2>Waiting for the host…</h2>
          <p class="lead">The next question drops here automatically.</p>
        </div>
+       ${standingsCard(s)}
        <div class="card">
-         <div class="section-title"><h2>Your Standing</h2></div>
-         <div class="divider"></div>
-         <div class="stat-row">
-           <div class="stat"><div class="n lime">${s.me.points}</div><div class="l">Points</div></div>
-           <div class="stat"><div class="n cyan">${s.me.answered}</div><div class="l">Answered</div></div>
-           <div class="stat"><div class="n violet">${s.me.correct}</div><div class="l">Correct</div></div>
-           <div class="stat"><div class="n coral">${rankOf()}</div><div class="l">Rank</div></div>
-         </div>
          <div class="divider"></div>
          <div class="hint">Score fast: correct = 10 pts · first 5s +5 (15) · 5–15s +2 (12). Max 30s per question.</div>
        </div>`;
@@ -133,7 +168,7 @@ function renderMain() {
   }
 
   body.innerHTML =
-    `<div class="card lime">
+    `<div class="card lime" id="questionCard">
        <div class="qhead">
          <span class="qnum">Question ${String(q.number).padStart(2, '0')} · ${q.type === 'choice' ? 'Choose one' : 'Type your answer'}</span>
          <div class="ring" id="ring">
@@ -152,16 +187,13 @@ function renderMain() {
            ${!my.correct && q.type === 'choice' && q.correctIndex != null ? `<div class="small" style="margin-top:6px;color:var(--gold)">Correct: <b>${String.fromCharCode(65 + q.correctIndex)} — ${esc(q.options[q.correctIndex])}</b></div>` : ''}
          </div>` : ''}
      </div>
-     <div class="card">
-       <div class="section-title"><h2>Your Standing</h2></div>
-       <div class="divider"></div>
-       <div class="stat-row">
-         <div class="stat"><div class="n lime">${s.me.points}</div><div class="l">Points</div></div>
-         <div class="stat"><div class="n cyan">${s.me.answered}</div><div class="l">Answered</div></div>
-         <div class="stat"><div class="n violet">${s.me.correct}</div><div class="l">Correct</div></div>
-         <div class="stat"><div class="n coral">${rankOf()}</div><div class="l">Rank</div></div>
-       </div>
-     </div>`;
+     ${standingsCard(s)}`;
+
+  // Restore the player's typed text + focus if this was a same-question rebuild.
+  if (typed && q.type === 'text' && !answered) {
+    const newTa = $('textAnswer');
+    if (newTa) { newTa.value = typed; if (hadFocus) setTimeout(() => newTa.focus(), 0); }
+  }
 
   // timer ring
   const rem = Math.max(0, (ST.endAt - Date.now()) / 1000);
@@ -179,6 +211,7 @@ function renderMain() {
     $('textAnswer').onkeydown = (e) => { if (e.key === 'Enter') sendText(); };
     setTimeout(() => $('textAnswer').focus(), 50);
   }
+  ST._qid = q.id;
 }
 
 /* ---------- timer ---------- */
@@ -240,17 +273,31 @@ function applyImmediateResult(res) {
 /* ---------- state application ---------- */
 function applyState(s) {
   const oldQ = ST.q;
+  const oldStatus = oldQ ? oldQ.status : null;
   ST.last = s;
   ST.q = s.question;
   const answered = !!(s.myAnswer && (s.myAnswer.optionIndex != null || s.myAnswer.textAnswer != null));
+
+  const questionChanged = !s.question || s.question.id !== (oldQ && oldQ.id);
+  const statusChanged = !!(s.question && oldStatus != null && s.question.status !== oldStatus);
+  const answerChanged = answered !== ST.answered;
   ST.answered = answered;
 
-  if (s.question && s.question.id !== (oldQ && oldQ.id)) {
-    // new question
+  if (questionChanged) {
+    // new question → full rebuild + start the timer
     ST.answered = false; ST.picked = null;
     startTimer();
+    renderMain();
+  } else if (answerChanged || statusChanged) {
+    // the player's answer status flipped, or the question closed → rebuild
+    renderMain();
+  } else {
+    // Same question, same answer state, same status: only refresh the standings
+    // card so the typing input is never disturbed. Timer/ring are driven by
+    // the interval.
+    renderStandings();
   }
-  renderMain();
+
   // celebration when correct result appears
   if (answered && s.myAnswer && s.myAnswer.correct) {
     if (!ST._celebrated || ST._celebrated !== s.question.id) { ST._celebrated = s.question.id; PQ.confetti(); }
@@ -268,12 +315,17 @@ async function render() {
 
 async function init() {
   await PQ.intro().catch(() => {});
-  if (sessionStorage.getItem('mgpq_player')) {
-    PQ.use('player');
+  PQ.use('player');
+  // If we already have a valid token (stored in localStorage), go straight to
+  // the board — don't rely solely on the sessionStorage flag, which is lost on
+  // browser restart or when the player opens the live link directly.
+  if (PQ.getToken()) {
     const s = await PQ.call('/api/state').catch(() => null);
     if (s && s.me) { ST.last = s; ST.q = s.question; renderShell(); PQ.connect(applyState); render(); return; }
+    // Token exists but is invalid/expired — clear it and show signup.
+    PQ.clearToken();
   }
-  PQ.use('player');
+  sessionStorage.setItem('mgpq_player', '1');
   nameForm('signup');
 }
 document.addEventListener('DOMContentLoaded', init);

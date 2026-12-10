@@ -12,7 +12,13 @@
     $('statStatus').style.fontSize = '1.25rem';
   }
 
-  if (PQ.use('player')) $('resume').style.display = 'block';
+  if (PQ.use('player')) {
+    // Returning player with a stored token → go straight to their board.
+    // /play's init() verifies the token; if it's expired it clears it and
+    // shows the signup form, so we never get stuck.
+    window.location.href = '/play';
+    return;
+  }
   // Play the branded intro, then connect to the live state.
   PQ.intro().then(() => { PQ.connect(render); });
 
@@ -36,6 +42,17 @@
       PQ.showError($('err'), err.message);
       btn.disabled = false;
       btn.textContent = role === 'admin' ? 'Enter console →' : (path.includes('login') ? 'Let me in →' : 'Join the quiz →');
+      // If sign-up says the email is already registered, jump straight to the
+      // login tab and pre-fill the email so the player isn't stuck.
+      if (path.includes('register') && /already registered/i.test(err.message)) {
+        const contact = payload.contact;
+        $('err').classList.remove('show');
+        document.querySelectorAll('.tab').forEach(t => t.classList.toggle('active', t.dataset.tab === 'login'));
+        $('joinForm').style.display = 'none';
+        $('loginForm').style.display = 'block';
+        const lc = $('lcontact'); if (lc) { lc.value = contact; lc.focus(); }
+        const lp = $('lpin'); if (lp) lp.focus();
+      }
     }
   }
 
