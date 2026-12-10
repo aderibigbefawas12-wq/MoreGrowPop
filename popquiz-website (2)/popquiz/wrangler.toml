@@ -1,0 +1,29 @@
+# Cloudflare Containers deployment config for Pop Quiz Live.
+# Deploy with:  npx wrangler deploy
+# Requires:      Docker running locally + a Cloudflare account on a paid plan
+#               (Containers are in beta for paid Workers plans, $5/mo+).
+
+name = "popquiz-live"
+main = "worker.js"
+compatibility_date = "2026-12-09"
+
+# The Node server runs as a Container, reached through a Durable Object.
+[[containers]]
+class_name = "PopQuizContainer"
+scheduling_policy = "durable_object"
+image = "./Dockerfile"
+max_instances = 1
+
+[[durable_objects.bindings]]
+name = "POPQUIZ_CONTAINER"
+class_name = "PopQuizContainer"
+
+# Declare the Durable Object class with SQLite storage.
+[exports.PopQuizContainer]
+type = "durable-object"
+storage = "sqlite"
+
+# Optional: pass the host code to the container at runtime.
+# Set it here OR in the Cloudflare dashboard → your Worker → Settings → Variables.
+# [vars]
+# ADMIN_CODE = "YourSecretHostCode"

@@ -1,0 +1,132 @@
+/* Intro / splash sequence for MoreGrow Pop Quiz.
+ * Stage 1: "FASCO AUTOMATION PRESENT" — full text, 10 seconds
+ * Stage 2: "MOREGROW POP QUIZ" with logo, 10 seconds
+ * Then fades out and reveals the quiz page. Plays once per session.
+ */
+(function () {
+  const STAGES = {
+    present: { title: 'FASCO AUTOMATION', tag: 'PRESENT', hold: 10000 },
+    quiz: { brand: 'MOREGROW', titleA: 'POP', titleB: 'QUIZ', sub: 'GET READY · STAY CONNECTED' }
+  };
+  const SESSION_KEY = 'mgpq_intro_done';
+
+  function splitLetters(text) {
+    return String(text).split('').map(c =>
+      `<span class="intro-letter">${c === ' ' ? '&nbsp;' : c}</span>`).join('');
+  }
+
+  function buildStage1(root) {
+    const s = STAGES.present;
+    root.innerHTML =
+      `<div class="intro-presenter">
+         <h1>${splitLetters(s.title)}</h1>
+         <span class="intro-tag">${s.tag}</span>
+         <div class="intro-progress"><i></i></div>
+       </div>`;
+    const letters = root.querySelectorAll('.intro-presenter h1 .intro-letter');
+    letters.forEach((l, i) => { l.style.animationDelay = (0.09 * i) + 's'; });
+    root.querySelector('.intro-tag').classList.add('fadeup');
+
+    const orbs = [
+      { left: '8%', top: '20%', size: 220, color: 'rgba(201,242,77,.35)', delay: '0s' },
+      { left: '84%', top: '26%', size: 280, color: 'rgba(75,214,232,.30)', delay: '1.2s' },
+      { left: '14%', top: '72%', size: 240, color: 'rgba(155,123,255,.32)', delay: '0.6s' },
+      { left: '78%', top: '68%', size: 200, color: 'rgba(255,201,85,.22)', delay: '1.8s' },
+      { left: '46%', top: '6%', size: 180, color: 'rgba(201,242,77,.25)', delay: '2.4s' }
+    ];
+    orbs.forEach(o => {
+      const orb = document.createElement('div');
+      orb.className = 'intro-orb';
+      orb.style.left = o.left; orb.style.top = o.top;
+      orb.style.width = o.size + 'px'; orb.style.height = o.size + 'px';
+      orb.style.background = o.color;
+      orb.style.animationDelay = o.delay;
+      root.appendChild(orb);
+    });
+  }
+
+  function buildStage2(root) {
+    const s = STAGES.quiz;
+    root.innerHTML =
+      `<div class="intro-quiz">
+         <img class="intro-logo-img" src="/logo.jpg" alt="MoreGrow Pop Quiz">
+         <span class="intro-brand">${s.brand}</span>
+         <h1 class="intro-title">${splitLetters(s.titleA)} <span class="alt-wrap">${splitLetters(s.titleB)}</span></h1>
+         <span class="intro-sub">${s.sub}</span>
+       </div>`;
+    root.querySelectorAll('.alt-wrap .intro-letter').forEach(l => l.classList.add('alt'));
+    const allLetters = root.querySelectorAll('.intro-title .intro-letter');
+    allLetters.forEach((l, i) => { l.style.animationDelay = (0.1 * i) + 's'; });
+    root.querySelector('.intro-brand').classList.add('fadeup');
+    root.querySelector('.intro-brand').style.animationDelay = '0.4s';
+    root.querySelector('.intro-sub').classList.add('fadeup');
+    root.querySelector('.intro-sub').style.animationDelay = '1.2s';
+    burstConfetti(root.parentElement);
+  }
+
+  function burstConfetti(overlay) {
+    const colors = ['#c9f24d', '#4bd6e8', '#9b7bff', '#ffc955', '#ff6f83'];
+    for (let i = 0; i < 50; i++) {
+      const d = document.createElement('div');
+      d.className = 'intro-confetti';
+      const ang = Math.random() * Math.PI * 2;
+      const dist = 180 + Math.random() * 360;
+      d.style.background = colors[i % colors.length];
+      d.style.setProperty('--dx', (Math.cos(ang) * dist).toFixed(0) + 'px');
+      d.style.setProperty('--dy', (Math.sin(ang) * dist + 240).toFixed(0) + 'px');
+      d.style.animationDuration = (1.6 + Math.random() * 1.4) + 's';
+      d.style.animationDelay = (Math.random() * 0.3) + 's';
+      overlay.appendChild(d);
+      setTimeout(() => d.remove(), 3600);
+    }
+  }
+
+  function run(force) {
+    return new Promise(resolve => {
+      // Force a replay when called with force=true OR when the URL has ?intro=1.
+      // This lets you preview the intro anytime without clearing session data.
+      const forcePlay = force || new URLSearchParams(location.search).get('intro') === '1';
+      try {
+        if (!forcePlay && sessionStorage.getItem(SESSION_KEY)) { resolve(); return; }
+      } catch (_) {}
+
+      const overlay = document.createElement('div');
+      overlay.className = 'intro-overlay';
+      const stage1 = document.createElement('div');
+      stage1.className = 'intro-stage active';
+      const stage2 = document.createElement('div');
+      stage2.className = 'intro-stage';
+      overlay.appendChild(stage1);
+      overlay.appendChild(stage2);
+      document.body.appendChild(overlay);
+
+      buildStage1(stage1);
+
+      const t1 = STAGES.present.hold;
+      setTimeout(() => {
+        stage1.classList.remove('active');
+        buildStage2(stage2);
+        requestAnimationFrame(() => stage2.classList.add('active'));
+      }, t1);
+
+      // Hold quiz title 10s (10s → 20s), then fade out.
+      setTimeout(() => { overlay.classList.add('fade-out'); }, t1 + 9500);
+      setTimeout(() => {
+        overlay.remove();
+        try { sessionStorage.setItem(SESSION_KEY, '1'); } catch (_) {}
+        resolve();
+      }, t1 + 10200);
+
+      // Safety net.
+      setTimeout(() => {
+        if (overlay.parentNode) {
+          overlay.classList.add('fade-out');
+          setTimeout(() => { if (overlay.parentNode) { overlay.remove(); resolve(); } }, 600);
+        }
+      }, 24000);
+    });
+  }
+
+  window.PQ = window.PQ || {};
+  window.PQ.intro = run;
+})();
