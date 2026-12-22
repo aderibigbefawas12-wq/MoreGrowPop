@@ -117,12 +117,12 @@ window.PQ = (function () {
     opts = opts || {};
     const rows = (s.leaderboard || []).slice(0, opts.limit || 100);
     if (!rows.length) return `<div class="empty">No players yet. Be the first to sign up!</div>`;
-    return `<div class="board">` + rows.map(p => {
+    return `<div class="board">` + rows.map((p, i) => {
       const me = s.me && s.me.id === p.id ? ' me' : '';
-      const top = p.rank <= 3 ? ' top' : '';
-      const medal = p.rank <= 3 ? ['🥇', '🥈', '🥉'][p.rank - 1] : p.rank;
+      const top = i < 3 ? ' top' : '';
+      const medal = i === 0 ? '🥇' : i === 1 ? '🥈' : i === 2 ? '🥉' : '';
       return `<div class="lbrow${me}${top}">
-        <div class="rank">${medal}</div>
+        <div class="rank">${medal ? medal + ' ' : ''}${i + 1}</div>
         <div><div class="lbname">${esc(p.name)}${me ? ' <span class="tiny muted">(you)</span>' : ''}</div>
         <div class="lbmeta">${p.correct} correct · ${p.answered} answered${opts.showTime && p.avgMs ? ' · avg ' + fmtMs(p.avgMs) : ''}</div></div>
         <div class="lbpts">${p.points}<span>marks</span></div>

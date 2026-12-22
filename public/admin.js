@@ -90,13 +90,15 @@ function renderBoard(s) {
     ? '<h2 style="margin:0">🏆 Live Ranking</h2><span class="tag live"><span class="dot pulse"></span> updating</span>'
     : '<h2 style="margin:0">🏆 Ranking</h2><span class="tag">final</span>';
   board.innerHTML = `<div class="spread" style="margin-bottom:8px">${title}</div>` +
-    s.leaderboard.map((p, i) =>
-      `<div class="lbrow ${i < 3 ? 'top' : ''}">
-         <div class="rank">${i === 0 ? '🥇' : i === 1 ? '🥈' : i === 2 ? '🥉' : i + 1}</div>
+    s.leaderboard.map((p, i) => {
+      const medal = i === 0 ? '🥇' : i === 1 ? '🥈' : i === 2 ? '🥉' : '';
+      return `<div class="lbrow ${i < 3 ? 'top' : ''}">
+         <div class="rank">${medal ? medal + ' ' : ''}${i + 1}</div>
          <div><div class="lbname">${esc(p.name)}</div>
            <div class="lbmeta">${p.correct} correct · ${p.answered} answered</div></div>
          <div class="lbpts">${p.points}<span> pts</span></div>
-       </div>`).join('');
+       </div>`;
+    }).join('');
 }
 
 /* ---------- fullscreen leaderboard ---------- */
@@ -109,13 +111,15 @@ function renderFullscreen(s) {
     : '<span class="tag">final</span>';
   $('fsCount').textContent = s.leaderboard.length + ' players';
   host.innerHTML = s.leaderboard.length
-    ? s.leaderboard.map((p, i) =>
-      `<div class="lbrow ${i < 3 ? 'top' : ''}">
-         <div class="rank">${i === 0 ? '🥇' : i === 1 ? '🥈' : i === 2 ? '🥉' : i + 1}</div>
+    ? s.leaderboard.map((p, i) => {
+      const medal = i === 0 ? '🥇' : i === 1 ? '🥈' : i === 2 ? '🥉' : '';
+      return `<div class="lbrow ${i < 3 ? 'top' : ''}">
+         <div class="rank">${medal ? medal + ' ' : ''}${i + 1}</div>
          <div><div class="lbname">${esc(p.name)}</div>
            <div class="lbmeta">${p.correct} correct · ${p.answered} answered</div></div>
          <div class="lbpts">${p.points}<span> pts</span></div>
-       </div>`).join('')
+       </div>`;
+    }).join('')
     : '<div class="empty">No players yet. Share the live link.</div>';
 }
 

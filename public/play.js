@@ -70,21 +70,30 @@ function speedLabel(sec) {
   return '· base 10';
 }
 function rankOf() {
-  if (!ST.last.leaderboard || !ST.last.me) return '—';
-  return String(ST.last.leaderboard.findIndex(p => p.id === ST.last.me.id) + 1);
+  if (!ST.last.me || !ST.last.me.rank) return '—';
+  const totalPlayers = db_totalPlayers();
+  return totalPlayers > 1 ? `${ST.last.me.rank} of ${totalPlayers}` : String(ST.last.me.rank);
+}
+function db_totalPlayers() {
+  const s = ST.last;
+  if (s && s.question && s.question.totalPlayers) return s.question.totalPlayers;
+  return (s && s.leaderboard ? s.leaderboard.length : 0) || 0;
 }
 
 /* Standings card HTML — separated so it can be refreshed on its own
    without disturbing the question/answer input the player is typing in. */
 function standingsCard(s) {
+  const rank = rankOf();
+  const totalPlayers = (s.leaderboard || []).length;
+  const rankLabel = totalPlayers > 1 ? `${rank} of ${totalPlayers}` : rank;
   return `<div class="card" id="standingsCard">
       <div class="section-title"><h2>Your Standing</h2></div>
       <div class="divider"></div>
       <div class="stat-row">
-        <div class="stat"><div class="n lime">${s.me.points}</div><div class="l">Points</div></div>
+        <div class="stat"><div class="n lime">${s.me.points}</div><div class="l">Marks</div></div>
         <div class="stat"><div class="n cyan">${s.me.answered}</div><div class="l">Answered</div></div>
         <div class="stat"><div class="n violet">${s.me.correct}</div><div class="l">Correct</div></div>
-        <div class="stat"><div class="n coral">${rankOf()}</div><div class="l">Rank</div></div>
+        <div class="stat"><div class="n coral">${rankLabel}</div><div class="l">Rank</div></div>
       </div>
     </div>`;
 }
