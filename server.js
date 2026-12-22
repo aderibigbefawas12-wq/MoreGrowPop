@@ -130,7 +130,7 @@ function scoreboard() {
       if (r.correct) correct++;
     }
     return {
-      id: p.id, name: p.name, team: p.team || '',
+      id: p.id, name: p.name,
       points, correct, answered,
       avgMs: answered ? Math.round(totalMs / answered) : 0
     };
@@ -258,7 +258,7 @@ function stateFor(role, playerId) {
         correctCount: Object.values(x.responses || {}).filter(r => r.correct).length,
         durationSec: x.durationSec
       })).reverse(),
-      players: db.players.map(p => ({ id: p.id, name: p.name, contact: p.contact, team: p.team || '' }))
+      players: db.players.map(p => ({ id: p.id, name: p.name, contact: p.contact }))
     };
   }
   return s;
@@ -355,12 +355,11 @@ async function api(req, res, url) {
     const name = String(b.name || '').trim().slice(0, 40);
     const contact = String(b.contact || '').trim().toLowerCase().slice(0, 80);
     const pin = String(b.pin || '').trim();
-    const team = String(b.team || '').trim().slice(0, 40);
     if (name.length < 2) fail('Please enter your name (at least 2 characters).');
     if (contact.length < 3) fail('Please enter an email or phone number.');
     if (!/^\d{4}$/.test(pin)) fail('Your PIN must be exactly 4 digits.');
     if (playerByContact.has(contact)) fail('That email / phone is already registered. Try logging in instead.');
-    const player = { id: uid(), token: tok(), name, contact, pin, team, createdAt: Date.now() };
+    const player = { id: uid(), token: tok(), name, contact, pin, createdAt: Date.now() };
     db.players.push(player);
     playerByToken.set(player.token, player);
     playerByContact.set(player.contact, player);
@@ -382,17 +381,20 @@ async function api(req, res, url) {
   if (p === '/api/join' && req.method === 'POST') {
     const contact = String(b.contact || '').trim().toLowerCase().slice(0, 80);
     const name = String(b.name || '').trim().slice(0, 40);
+    const password = String(b.password || '').trim();
     if (contact.length < 3) fail('Please enter your email or phone number.');
+    if (password.length < 4) fail('Please set a password (at least 4 characters).');
     const existing = playerByContact.get(contact);
     if (existing) {
+      // Account exists — validate the password before logging in.
+      if (existing.pin !== password) fail('Incorrect password. Please try again.', 401);
       return send(res, 200, { token: existing.token, role: 'player', name: existing.name, isNew: false });
     }
-    // New player — create the account with a random PIN they never need.
+    // New player — create the account with the chosen password.
     const finalName = name.length >= 2 ? name : ('Player ' + Math.floor(1000 + Math.random() * 9000));
     const player = {
       id: uid(), token: tok(), name: finalName, contact,
-      pin: String(Math.floor(1000 + Math.random() * 9000)),
-      team: String(b.team || '').trim().slice(0, 40),
+      pin: password,
       createdAt: Date.now()
     };
     db.players.push(player);
