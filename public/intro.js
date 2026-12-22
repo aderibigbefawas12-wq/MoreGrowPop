@@ -6,7 +6,7 @@
  */
 (function () {
   const STAGES = {
-    present: { title: 'FASCO AUTOMATION', tag: 'PRESENT', hold: 10000 },
+    present: { title: 'FASCO AUTOMATION', tag: 'TOP NOTCH', hold: 10000 },
     quiz: { brand: 'MOREGROW', titleA: 'POP', titleB: 'QUIZ', sub: 'MERRY CHRISTMAS · GET READY · STAY CONNECTED' }
   };
   const SESSION_KEY = 'mgpq_intro_done';

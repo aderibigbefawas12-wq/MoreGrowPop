@@ -344,6 +344,11 @@ async function api(req, res, url) {
   const id = identify(req, url);
   const b = req.method === 'POST' ? await body(req) : {};
 
+  // Keep-alive ping — wakes the server on idle hosts. No side effects.
+  if (p === '/api/ping' && req.method === 'GET') {
+    return send(res, 200, { ok: true, ts: Date.now() });
+  }
+
   if (p === '/api/state' && req.method === 'GET') {
     return send(res, 200, stateFor(id.role, id.playerId));
   }
@@ -414,7 +419,10 @@ async function api(req, res, url) {
     needPlayer(id);
     const q = currentQ();
     if (!q || q.status !== 'live') fail('No question is live right now.');
-    if (Date.now() >= deadline(q)) { autoClose(); fail('Time is up for this question.'); }
+    // 30s answer window still applies, but the question does NOT auto-close —
+    // the host closes it when ready. Late answers are rejected but the board
+    // keeps showing the live question until the host closes it.
+    if (Date.now() >= deadline(q)) fail('Time is up for this question.');
     if (q.responses[id.playerId]) fail('You already answered this one.');
     const now = Date.now();
     const ms = Math.max(0, now - q.openedAt);
@@ -596,8 +604,22 @@ function shutdown() { try { if (saveTimer) { clearTimeout(saveTimer); saveTimer 
 process.on('SIGINT', shutdown);
 process.on('SIGTERM', shutdown);
 
-setInterval(() => { if (autoClose()) broadcast(); }, 400);
+// Keep-alive: Render (and other free hosts) suspend idle servers after ~15 min.
+// Periodically ping ourselves so the process stays awake during an event —
+// mid-quiz, we can't afford a cold start that drops every player's connection.
+const KEEPALIVE_INTERVAL = 5 * 60 * 1000; // 5 minutes
+setInterval(() => {
+  const req = http.request({
+    hostname: '127.0.0.1', port: PORT, path: '/api/ping', method: 'GET',
+    timeout: 10000, headers: { 'Connection': 'close' }
+  }, () => {});
+  req.on('error', () => {});
+  req.on('timeout', () => { req.destroy(); });
+  req.end();
+}, KEEPALIVE_INTERVAL);
+
 server.listen(PORT, HOST, () => {
   console.log(`MoreGrow Pop Quiz running on http://${HOST}:${PORT}`);
   console.log(`Host code: ${ADMIN_CODE}  ·  Max answer time: ${MAX_DURATION}s`);
+  console.log(`Keep-alive: on (every ${KEEPALIVE_INTERVAL / 1000}s)`);
 });
