@@ -1,6 +1,6 @@
 (function () {
   const $ = id => document.getElementById(id);
-  const state = { latest: null };
+  const state = { latest: null, popShown: false };
 
   function render(s) {
     state.latest = s;
@@ -10,6 +10,30 @@
     const ph = PQ.phase(s);
     $('statStatus').textContent = ph === 'live' ? 'LIVE!' : ph === 'reveal' ? 'Reveal' : 'Waiting';
     $('statStatus').style.fontSize = '1.25rem';
+
+    // Show the live-game popup if a question is live and player hasn't
+    // joined yet and hasn't dismissed it.
+    if (ph === 'live' && !state.popShown && !PQ.getToken()) {
+      showLivePop(s);
+    }
+  }
+
+  function showLivePop(s) {
+    const pop = $('livePop');
+    if (!pop) return;
+    state.popShown = true;
+    $('popQNum').textContent = s.question ? s.question.number : '—';
+    pop.style.display = 'flex';
+    pop.classList.add('show');
+    const joinBtn = $('popJoinBtn');
+    if (joinBtn) joinBtn.onclick = () => {
+      pop.style.display = 'none';
+      $('jcontact').focus();
+    };
+    const closeBtn = $('popCloseBtn');
+    if (closeBtn) closeBtn.onclick = () => {
+      pop.style.display = 'none';
+    };
   }
 
   if (PQ.use('player')) {
@@ -40,7 +64,7 @@
 
   $('joinForm').addEventListener('submit', e => submit(e, '/api/join', {
     contact: $('jcontact').value.trim(),
-    name: $('jname').value.trim(),
-    team: $('jteam').value.trim()
+    password: $('jpassword').value.trim(),
+    name: $('jname').value.trim()
   }, 'player'));
 })();

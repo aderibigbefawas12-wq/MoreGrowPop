@@ -124,7 +124,7 @@ window.PQ = (function () {
       return `<div class="lbrow${me}${top}">
         <div class="rank">${medal}</div>
         <div><div class="lbname">${esc(p.name)}${me ? ' <span class="tiny muted">(you)</span>' : ''}</div>
-        <div class="lbmeta">${p.correct} correct · ${p.answered} answered${p.team ? ' · ' + esc(p.team) : ''}${opts.showTime && p.avgMs ? ' · avg ' + fmtMs(p.avgMs) : ''}</div></div>
+        <div class="lbmeta">${p.correct} correct · ${p.answered} answered${opts.showTime && p.avgMs ? ' · avg ' + fmtMs(p.avgMs) : ''}</div></div>
         <div class="lbpts">${p.points}<span>marks</span></div>
       </div>`;
     }).join('') + `</div>`;

@@ -8,27 +8,31 @@ function overlay(html) {
   document.body.innerHTML = `<div class="app"><div class="card" style="width:min(460px,94vw);margin:auto">${html}</div></div>`;
 }
 
-/* ---------- join / enter (unified — email only, no PIN) ---------- */
+/* ---------- join / enter (unified — email + password) ---------- */
 function nameForm(msg) {
   overlay(`<div class="row" style="justify-content:center;margin-bottom:12px"><span class="logo"><span>M</span></span></div>
     <h2 class="center">MoreGrow Pop Quiz</h2>
-    <p class="lead center small">${esc(msg || 'Enter your email or phone to join.')}</p>
+    <p class="lead center small">${esc(msg || 'Enter your email and password to join.')}</p>
     <form id="authForm">
       <div class="field"><label>Email or phone</label>
         <input type="text" id="fContact" placeholder="e.g. amina@email.com" autocomplete="off"></div>
+      <div class="field"><label>Password</label>
+        <input type="password" id="fPassword" placeholder="Your password" autocomplete="off"></div>
       <div class="field"><label>Display name (optional)</label>
         <input type="text" id="fName" placeholder="Leave blank — we'll assign one" maxlength="24"></div>
       <div id="error" class="error"></div>
       <button class="btn block" type="submit">Enter the quiz →</button>
     </form>
-    <p class="hint center">Returning players are signed in automatically. No PIN needed.</p>`);
+    <p class="hint center">Set a password when joining — you'll use it to log back in anytime.</p>`);
   $('authForm').onsubmit = async (e) => {
     e.preventDefault();
     const payload = {
       contact: $('fContact').value.trim(),
+      password: $('fPassword').value.trim(),
       name: $('fName').value.trim()
     };
     if (payload.contact.length < 3) { showError('Enter your email or phone number.'); return; }
+    if (payload.password.length < 4) { showError('Please enter a password (at least 4 characters).'); return; }
     try {
       const res = await PQ.call('/api/join', 'POST', payload);
       PQ.setToken(res.token, 'player');

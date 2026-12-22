@@ -2,11 +2,12 @@
  * Stage 1: "FASCO AUTOMATION PRESENT" — full text, 10 seconds
  * Stage 2: "MOREGROW POP QUIZ" with logo, 10 seconds
  * Then fades out and reveals the quiz page. Plays once per session.
+ * Christmas edition: falling snow, festive tree, Merry Christmas message.
  */
 (function () {
   const STAGES = {
     present: { title: 'FASCO AUTOMATION', tag: 'PRESENT', hold: 10000 },
-    quiz: { brand: 'MOREGROW', titleA: 'POP', titleB: 'QUIZ', sub: 'GET READY · STAY CONNECTED' }
+    quiz: { brand: 'MOREGROW', titleA: 'POP', titleB: 'QUIZ', sub: 'MERRY CHRISTMAS · GET READY · STAY CONNECTED' }
   };
   const SESSION_KEY = 'mgpq_intro_done';
 
@@ -15,7 +16,44 @@
       `<span class="intro-letter">${c === ' ' ? '&nbsp;' : c}</span>`).join('');
   }
 
-  function buildStage1(root) {
+  // Generate falling snowflakes across the overlay.
+  function buildSnow(overlay) {
+    const flakes = ['❄', '❅', '❆', '✻', '✼'];
+    for (let i = 0; i < 30; i++) {
+      const f = document.createElement('div');
+      f.className = 'intro-snow';
+      f.textContent = flakes[Math.floor(Math.random() * flakes.length)];
+      f.style.left = (Math.random() * 100) + '%';
+      f.style.fontSize = (0.7 + Math.random() * 1.3) + 'rem';
+      f.style.animationDuration = (5 + Math.random() * 8) + 's';
+      f.style.animationDelay = (Math.random() * 6) + 's';
+      f.style.opacity = (0.3 + Math.random() * 0.5);
+      overlay.appendChild(f);
+    }
+  }
+
+  // Decorative Christmas tree (SVG) for the corners.
+  function buildTree(parent, side) {
+    const tree = document.createElement('div');
+    tree.className = 'intro-tree ' + side;
+    tree.innerHTML =
+      `<svg viewBox="0 0 100 120" width="80" height="96">
+        <polygon points="50,5 75,35 25,35" fill="#2e8b57" stroke="#1a5c3a" stroke-width="2"/>
+        <polygon points="50,25 80,55 20,55" fill="#2e8b57" stroke="#1a5c3a" stroke-width="2"/>
+        <polygon points="50,50 85,80 15,80" fill="#2e8b57" stroke="#1a5c3a" stroke-width="2"/>
+        <rect x="45" y="85" width="10" height="25" fill="#8b4513"/>
+        <circle cx="50" cy="5" r="5" fill="#ffd700" stroke="#ffb700" stroke-width="1"/>
+        <circle cx="35" cy="40" r="3" fill="#ff4757"/>
+        <circle cx="62" cy="38" r="3" fill="#ffd700"/>
+        <circle cx="40" cy="65" r="3" fill="#4a90e2"/>
+        <circle cx="60" cy="68" r="3" fill="#ff4757"/>
+        <circle cx="30" cy="78" r="3" fill="#ffd700"/>
+        <circle cx="70" cy="76" r="3" fill="#4a90e2"/>
+      </svg>`;
+    parent.appendChild(tree);
+  }
+
+  function buildStage1(root, overlay) {
     const s = STAGES.present;
     root.innerHTML =
       `<div class="intro-presenter">
@@ -27,12 +65,19 @@
     letters.forEach((l, i) => { l.style.animationDelay = (0.09 * i) + 's'; });
     root.querySelector('.intro-tag').classList.add('fadeup');
 
+    // Christmas decorations
+    buildSnow(overlay);
+    buildTree(overlay, 'top-left');
+    buildTree(overlay, 'top-right');
+
     const orbs = [
       { left: '8%', top: '20%', size: 220, color: 'rgba(201,242,77,.35)', delay: '0s' },
       { left: '84%', top: '26%', size: 280, color: 'rgba(75,214,232,.30)', delay: '1.2s' },
       { left: '14%', top: '72%', size: 240, color: 'rgba(155,123,255,.32)', delay: '0.6s' },
       { left: '78%', top: '68%', size: 200, color: 'rgba(255,201,85,.22)', delay: '1.8s' },
-      { left: '46%', top: '6%', size: 180, color: 'rgba(201,242,77,.25)', delay: '2.4s' }
+      { left: '46%', top: '6%', size: 180, color: 'rgba(201,242,77,.25)', delay: '2.4s' },
+      { left: '30%', top: '50%', size: 200, color: 'rgba(46,139,87,.30)', delay: '0.8s' },
+      { left: '70%', top: '45%', size: 180, color: 'rgba(255,71,87,.25)', delay: '1.5s' }
     ];
     orbs.forEach(o => {
       const orb = document.createElement('div');
@@ -45,7 +90,7 @@
     });
   }
 
-  function buildStage2(root) {
+  function buildStage2(root, overlay) {
     const s = STAGES.quiz;
     root.innerHTML =
       `<div class="intro-quiz">
@@ -53,6 +98,7 @@
          <span class="intro-brand">${s.brand}</span>
          <h1 class="intro-title">${splitLetters(s.titleA)} <span class="alt-wrap">${splitLetters(s.titleB)}</span></h1>
          <span class="intro-sub">${s.sub}</span>
+         <div class="intro-xmas">🎄 Merry Christmas 🎄</div>
        </div>`;
     root.querySelectorAll('.alt-wrap .intro-letter').forEach(l => l.classList.add('alt'));
     const allLetters = root.querySelectorAll('.intro-title .intro-letter');
@@ -61,11 +107,13 @@
     root.querySelector('.intro-brand').style.animationDelay = '0.4s';
     root.querySelector('.intro-sub').classList.add('fadeup');
     root.querySelector('.intro-sub').style.animationDelay = '1.2s';
+    const xmas = root.querySelector('.intro-xmas');
+    if (xmas) { xmas.classList.add('fadeup'); xmas.style.animationDelay = '2s'; }
     burstConfetti(root.parentElement);
   }
 
   function burstConfetti(overlay) {
-    const colors = ['#ffc53d', '#ff4757', '#4a90e2', '#ffb300', '#e63946'];
+    const colors = ['#ffc53d', '#ff4757', '#4a90e2', '#ffb300', '#e63946', '#2e8b57', '#ffd700', '#ffffff'];
     for (let i = 0; i < 50; i++) {
       const d = document.createElement('div');
       d.className = 'intro-confetti';
@@ -100,12 +148,12 @@
       overlay.appendChild(stage2);
       document.body.appendChild(overlay);
 
-      buildStage1(stage1);
+      buildStage1(stage1, overlay);
 
       const t1 = STAGES.present.hold;
       setTimeout(() => {
         stage1.classList.remove('active');
-        buildStage2(stage2);
+        buildStage2(stage2, overlay);
         requestAnimationFrame(() => stage2.classList.add('active'));
       }, t1);
 

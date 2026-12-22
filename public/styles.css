@@ -244,6 +244,20 @@ input::placeholder,textarea::placeholder{color:#6d789b}
 .fs-live-tag .dot{width:8px;height:8px;border-radius:50%;background:var(--lime);animation:pulse 1.2s infinite}
 @keyframes pulse{0%,100%{opacity:1}50%{opacity:.4}}
 
+/* live-game popup */
+.live-pop{position:fixed;inset:0;z-index:9998;background:rgba(10,5,2,.72);backdrop-filter:blur(4px);display:flex;align-items:center;justify-content:center;padding:20px;animation:fadeIn .3s ease}
+.live-pop.show{display:flex}
+@keyframes fadeIn{from{opacity:0}to{opacity:1}}
+.live-pop-card{background:linear-gradient(160deg,var(--panel),var(--panel-2));border:1px solid var(--gold);border-radius:20px;padding:32px 28px;text-align:center;max-width:400px;width:100%;box-shadow:0 0 60px rgba(255,197,61,.25);animation:popUp .4s cubic-bezier(.34,1.56,.64,1)}
+@keyframes popUp{from{opacity:0;transform:scale(.85) translateY(20px)}to{opacity:1;transform:scale(1) translateY(0)}}
+.live-pop-icon{font-size:3rem;margin-bottom:10px;animation:bounce 1s infinite}
+@keyframes bounce{0%,100%{transform:translateY(0)}50%{transform:translateY(-10px)}}
+.live-pop-card h3{margin:0 0 10px;font-size:1.5rem;font-weight:850;color:var(--gold);letter-spacing:-.03em}
+.live-pop-card p{margin:0 0 20px;color:var(--muted);font-size:.92rem;line-height:1.5}
+.live-pop-card .btn{width:100%;margin-bottom:10px}
+.live-pop-close{background:none;border:none;color:var(--muted);font-size:.85rem;cursor:pointer;padding:6px 12px;transition:color .2s}
+.live-pop-close:hover{color:var(--coral)}
+
 /* result banner */
 .result{border-radius:16px;padding:16px;text-align:center;margin-bottom:12px;border:1px solid}
 .result.good{background:linear-gradient(140deg,rgba(74,222,155,.18),rgba(201,242,77,.07));border-color:rgba(74,222,155,.4)}
@@ -369,3 +383,20 @@ kbd{background:var(--panel-2);border:1px solid var(--line);padding:2px 6px;borde
 .intro-overlay.fade-out{opacity:0;transition:opacity .6s ease}
 .intro-confetti{position:absolute;left:50%;top:50%;width:11px;height:15px;z-index:1;pointer-events:none;border-radius:2px;animation:introFall linear forwards}
 @keyframes introFall{0%{transform:translate(0,0) rotate(0);opacity:1}100%{transform:translate(var(--dx,0),var(--dy,65vh)) rotate(760deg);opacity:0}}
+
+/* Christmas — falling snow */
+.intro-snow{position:absolute;top:-20px;z-index:2;pointer-events:none;color:#fff;text-shadow:0 0 8px rgba(255,255,255,.6);animation:snowFall linear forwards}
+@keyframes snowFall{0%{transform:translateY(-20px) rotate(0)}100%{transform:translateY(105vh) rotate(360deg)}}
+
+/* Christmas trees */
+.intro-tree{position:absolute;z-index:1;pointer-events:none;filter:drop-shadow(0 0 25px rgba(46,139,87,.4));opacity:.85}
+.intro-tree.top-left{top:12px;left:12px;transform:scale(.9)}
+.intro-tree.top-right{top:12px;right:12px;transform:scaleX(-.9) scale(.9)}
+@keyframes treeSway{0%,100%{transform:rotate(-2deg)}50%{transform:rotate(2deg)}}
+.intro-tree{animation:treeSway 4s ease-in-out infinite}
+.intro-tree.top-right{animation:treeSway2 4s ease-in-out infinite}
+@keyframes treeSway2{0%,100%{transform:scaleX(-.9) scale(.9) rotate(2deg)}50%{transform:scaleX(-.9) scale(.9) rotate(-2deg)}}
+
+/* Merry Christmas message */
+.intro-xmas{margin-top:28px;font-size:clamp(1.1rem,3vw,1.8rem);font-weight:900;letter-spacing:.04em;color:#ff5757;text-shadow:0 0 30px rgba(255,71,87,.5),0 0 60px rgba(255,197,61,.3);animation:xmasGlow 2s ease-in-out infinite}
+@keyframes xmasGlow{0%,100%{text-shadow:0 0 30px rgba(255,71,87,.5),0 0 60px rgba(255,197,61,.3)}50%{text-shadow:0 0 50px rgba(255,71,87,.8),0 0 100px rgba(255,197,61,.5),0 0 150px rgba(46,139,87,.3)}}

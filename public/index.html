@@ -34,21 +34,32 @@
         <form id="joinForm" autocomplete="off">
           <div class="field"><label for="jcontact">Email or phone</label>
             <input type="text" id="jcontact" placeholder="e.g. amina@email.com or 08012345678" maxlength="80" required></div>
+          <div class="field"><label for="jpassword">Password</label>
+            <input type="password" id="jpassword" placeholder="Set a password to log back in" minlength="4" required></div>
           <div class="field"><label for="jname">Display name (optional)</label>
             <input type="text" id="jname" placeholder="e.g. Amina — leave blank and we'll assign one" maxlength="40"></div>
-          <div class="field"><label for="jteam">Table / team (optional)</label>
-            <input type="text" id="jteam" placeholder="e.g. Table 4" maxlength="40"></div>
           <button class="btn block lg" type="submit">Enter the quiz →</button>
         </form>
 
         <div class="hint" style="margin-top:16px">
-          Just enter your email or phone — that's all it takes. Returning players are signed in automatically, and new players are set up instantly. Your board is private: you only ever see your own rank and marks.
+          Set a password when you join — you'll use the same email and password to log back in anytime. Your board is private: you only ever see your own rank and marks.
         </div>
       </div>
     </div>
   </div>
 
   <div class="footer">Marks for a correct answer: <strong>15</strong> in first 5s · <strong>12</strong> in 5–15s · <strong>10</strong> in 15–30s. Max 30 seconds per question.</div>
+
+  <!-- Live-game popup: appears when a quiz is already running -->
+  <div class="live-pop" id="livePop" style="display:none">
+    <div class="live-pop-card">
+      <div class="live-pop-icon">⚡</div>
+      <h3>A quiz is live right now!</h3>
+      <p>Question {<span id="popQNum">—</span>} is open and players are answering. Jump in before time runs out.</p>
+      <button class="btn lg" id="popJoinBtn">Join the live game →</button>
+      <button class="live-pop-close" id="popCloseBtn">Maybe later</button>
+    </div>
+  </div>
 </div>
 <script src="/common.js"></script>
 <script src="/intro.js"></script>
