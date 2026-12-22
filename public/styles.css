@@ -58,8 +58,9 @@ button,input,textarea,select{font:inherit}
   display:flex;align-items:center;justify-content:space-between;gap:14px;
   flex:0 0 auto;padding-bottom:6px;border-bottom:1px solid var(--line);
 }
-.brand{display:flex;align-items:center;gap:10px;font-weight:800;font-size:1rem;letter-spacing:-.02em;min-width:0}
+.brand{display:flex;align-items:center;gap:10px;font-weight:800;font-size:1rem;letter-spacing:-.02em;min-width:0;flex-wrap:wrap}
 .brand img{width:30px;height:30px;border-radius:9px;object-fit:cover;box-shadow:0 4px 14px rgba(0,0,0,.4)}
+.brand-sub{font-size:.62rem;font-weight:800;letter-spacing:.18em;text-transform:uppercase;color:var(--gold);background:rgba(255,197,61,.12);padding:3px 9px;border-radius:99px;border:1px solid rgba(255,197,61,.25);white-space:nowrap}
 .logo{
   width:34px;height:34px;border-radius:11px;display:grid;place-items:center;
   background:linear-gradient(140deg,var(--lime),var(--cyan));color:#08101a;font-weight:900;font-size:1.1rem;
@@ -400,3 +401,19 @@ kbd{background:var(--panel-2);border:1px solid var(--line);padding:2px 6px;borde
 /* Merry Christmas message */
 .intro-xmas{margin-top:28px;font-size:clamp(1.1rem,3vw,1.8rem);font-weight:900;letter-spacing:.04em;color:#ff5757;text-shadow:0 0 30px rgba(255,71,87,.5),0 0 60px rgba(255,197,61,.3);animation:xmasGlow 2s ease-in-out infinite}
 @keyframes xmasGlow{0%,100%{text-shadow:0 0 30px rgba(255,71,87,.5),0 0 60px rgba(255,197,61,.3)}50%{text-shadow:0 0 50px rgba(255,71,87,.8),0 0 100px rgba(255,197,61,.5),0 0 150px rgba(46,139,87,.3)}}
+
+/* Stage 1 — glowing ring behind FASCO AUTOMATION title */
+.intro-glow-ring{position:absolute;left:50%;top:42%;width:min(720px,82vw);aspect-ratio:1;transform:translate(-50%,-50%);border-radius:50%;border:2px solid rgba(255,197,61,.18);box-shadow:0 0 80px rgba(255,197,61,.25),inset 0 0 80px rgba(255,197,61,.12);pointer-events:none;animation:glowRingPulse 4s ease-in-out infinite}
+.intro-glow-ring::before{content:"";position:absolute;inset:-30px;border-radius:50%;border:1px solid rgba(255,71,87,.14);box-shadow:0 0 60px rgba(255,71,87,.18)}
+.intro-glow-ring::after{content:"";position:absolute;inset:-60px;border-radius:50%;border:1px dashed rgba(74,144,226,.12);animation:ringSpin 20s linear infinite}
+@keyframes glowRingPulse{0%,100%{transform:translate(-50%,-50%) scale(1);opacity:.7}50%{transform:translate(-50%,-50%) scale(1.06);opacity:1}}
+@keyframes ringSpin{to{transform:rotate(360deg)}}
+
+/* Light beams behind title */
+.intro-beam{position:absolute;left:50%;top:42%;width:200%;height:14px;transform:translate(-50%,-50%) rotate(-20deg);background:linear-gradient(90deg,transparent,rgba(255,197,61,.35),transparent);filter:blur(6px);pointer-events:none;animation:beamPulse 3s ease-in-out infinite}
+.intro-beam.beam2{transform:translate(-50%,-50%) rotate(20deg);animation-delay:1.5s;background:linear-gradient(90deg,transparent,rgba(255,71,87,.28),transparent)}
+@keyframes beamPulse{0%,100%{opacity:.4}50%{opacity:.9}}
+
+/* Sparkle particles */
+.intro-spark{position:absolute;border-radius:50%;pointer-events:none;animation:sparkTwinkle ease-in-out infinite;box-shadow:0 0 8px currentColor}
+@keyframes sparkTwinkle{0%,100%{opacity:0;transform:scale(.4)}50%{opacity:1;transform:scale(1.4)}}

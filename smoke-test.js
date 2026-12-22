@@ -125,14 +125,14 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
   assert.equal(r.data.myAnswer.points, 0);
   console.log('✓ typed-answer scoring: Abuja correct=15, Lagos wrong=0');
 
-  // ---- duration cap is 30s ----
+  // ---- duration cap is 60s ----
   r = await call('/api/admin/question', 'POST', {
-    text: 'test the 30 second cap', options: ['a', 'b', 'c', 'd'], correctIndex: 0, durationSec: 999
+    text: 'test the 60 second cap', options: ['a', 'b', 'c', 'd'], correctIndex: 0, durationSec: 999
   }, admin);
   assert.equal(r.status, 200);
   r = await call('/api/state', 'GET', null, admin);
-  assert.equal(r.data.question.durationSec, 30, 'duration must be capped at 30s');
-  console.log('✓ answer time capped at 30s');
+  assert.equal(r.data.question.durationSec, 60, 'duration must be capped at 60s');
+  console.log('✓ answer time capped at 60s');
 
   for (const p of ['/', '/play', '/admin', '/screen', '/styles.css', '/common.js', '/logo.jpg', '/favicon.svg']) {
     const res = await fetch(BASE + p);

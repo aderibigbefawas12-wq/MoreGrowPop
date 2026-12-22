@@ -11,7 +11,7 @@ function overlay(html) {
 /* ---------- join / enter (unified — email + password) ---------- */
 function nameForm(msg) {
   overlay(`<div class="row" style="justify-content:center;margin-bottom:12px"><span class="logo"><span>M</span></span></div>
-    <h2 class="center">MoreGrow Pop Quiz</h2>
+    <h2 class="center">MoreGrow Pop Quiz <span class="brand-sub" style="font-size:.6rem;vertical-align:middle">FASCO AUTOMATION</span></h2>
     <p class="lead center small">${esc(msg || 'Enter your email and password to join.')}</p>
     <form id="authForm">
       <div class="field"><label>Email or phone</label>
@@ -52,7 +52,7 @@ function nameForm(msg) {
 function renderShell() {
   document.body.innerHTML = `<div class="app">
     <div class="topbar">
-      <div class="brand"><span class="logo"><span>M</span></span><b>MoreGrow Pop Quiz</b></div>
+      <div class="brand"><span class="logo"><span>M</span></span><b>MoreGrow Pop Quiz</b><span class="brand-sub">FASCO AUTOMATION</span></div>
       <div class="topright">
         <span class="tag">Player</span>
         <span class="chip">${esc(ST.last.me.name)}</span>
@@ -65,9 +65,9 @@ function renderShell() {
 }
 
 function speedLabel(sec) {
-  if (sec <= 5) return '· fastest tier +5';
-  if (sec <= 15) return '· +2';
-  return '· base 10';
+  if (sec <= 10) return '· +5 bonus';
+  if (sec <= 30) return '· base 10';
+  return '· 5 marks';
 }
 function rankOf() {
   if (!ST.last.me || !ST.last.me.rank) return '—';
@@ -133,7 +133,7 @@ function renderMain() {
        ${standingsCard(s)}
        <div class="card">
          <div class="divider"></div>
-         <div class="hint">Score fast: correct = 10 pts · first 5s +5 (15) · 5–15s +2 (12). Max 30s per question.</div>
+         <div class="hint">Score fast: correct = 10 marks · first 10s +5 (15) · 30–60s = 5. Max 60s per question.</div>
        </div>`;
     return;
   }
@@ -199,7 +199,7 @@ function renderMain() {
   // timer ring
   const rem = Math.max(0, (ST.endAt - Date.now()) / 1000);
   const bar = $('ringBar');
-  if (bar) bar.style.strokeDashoffset = String(182.2 * (1 - rem / 30));
+  if (bar) bar.style.strokeDashoffset = String(182.2 * (1 - rem / 60));
   const ring = $('ring');
   if (ring) ring.classList.toggle('warn', !answered && rem < 10);
   const tmr = $('timer');
@@ -227,7 +227,7 @@ function startTimer() {
     const ring = $('ring');
     if (ring) ring.classList.toggle('warn', rem < 10);
     const bar = $('ringBar');
-    if (bar) bar.style.strokeDashoffset = String(182.2 * (1 - rem / 30));
+    if (bar) bar.style.strokeDashoffset = String(182.2 * (1 - rem / 60));
     if (rem <= 0) { stopTimer(); }
   }, 200);
 }

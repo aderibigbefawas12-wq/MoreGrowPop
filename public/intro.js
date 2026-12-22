@@ -57,6 +57,9 @@
     const s = STAGES.present;
     root.innerHTML =
       `<div class="intro-presenter">
+         <div class="intro-glow-ring"></div>
+         <div class="intro-beam"></div>
+         <div class="intro-beam beam2"></div>
          <h1>${splitLetters(s.title)}</h1>
          <span class="intro-tag">${s.tag}</span>
          <div class="intro-progress"><i></i></div>
@@ -77,7 +80,10 @@
       { left: '78%', top: '68%', size: 200, color: 'rgba(255,201,85,.22)', delay: '1.8s' },
       { left: '46%', top: '6%', size: 180, color: 'rgba(201,242,77,.25)', delay: '2.4s' },
       { left: '30%', top: '50%', size: 200, color: 'rgba(46,139,87,.30)', delay: '0.8s' },
-      { left: '70%', top: '45%', size: 180, color: 'rgba(255,71,87,.25)', delay: '1.5s' }
+      { left: '70%', top: '45%', size: 180, color: 'rgba(255,71,87,.25)', delay: '1.5s' },
+      { left: '2%', top: '40%', size: 160, color: 'rgba(74,144,226,.28)', delay: '0.4s' },
+      { left: '94%', top: '55%', size: 200, color: 'rgba(255,197,61,.26)', delay: '2s' },
+      { left: '50%', top: '92%', size: 260, color: 'rgba(255,71,87,.22)', delay: '1.1s' }
     ];
     orbs.forEach(o => {
       const orb = document.createElement('div');
@@ -88,6 +94,22 @@
       orb.style.animationDelay = o.delay;
       root.appendChild(orb);
     });
+
+    // Gold sparkle particles around the title
+    for (let i = 0; i < 24; i++) {
+      const sp = document.createElement('div');
+      sp.className = 'intro-spark';
+      const ang = (Math.random() * Math.PI * 2);
+      const radius = 120 + Math.random() * 220;
+      sp.style.left = (50 + Math.cos(ang) * radius / 8) + '%';
+      sp.style.top = (40 + Math.sin(ang) * radius / 8) + '%';
+      sp.style.width = (3 + Math.random() * 5) + 'px';
+      sp.style.height = sp.style.width;
+      sp.style.background = ['#ffc53d', '#ff4757', '#4a90e2', '#ffd700'][Math.floor(Math.random() * 4)];
+      sp.style.animationDelay = (Math.random() * 4) + 's';
+      sp.style.animationDuration = (2.5 + Math.random() * 3) + 's';
+      root.appendChild(sp);
+    }
   }
 
   function buildStage2(root, overlay) {

@@ -6,10 +6,11 @@
  *   - choice: 4 options, one correct
  *   - text:   free-text answer, player types it in
  *
- * Scoring (correct answer only, max 30 seconds):
- *   0–5s   → 15 marks (10 base + 5 speed bonus)
- *   5–15s  → 12 marks (10 base + 2 speed bonus)
- *   15–30s → 10 marks (10 base, no bonus)
+ * Scoring (correct answer only, max 60 seconds):
+ *   0–10s   → 15 marks (10 base + 5 speed bonus)
+ *   10–30s  → 10 marks (10 base, no bonus)
+ *   30–60s  → 5 marks
+ *   After 60s the question auto-closes; late answers are rejected.
  *   Wrong / no answer → 0
  */
 const http = require('http');
@@ -23,7 +24,7 @@ const ADMIN_CODE = process.env.ADMIN_CODE || 'EVENT2026';
 const PUBLIC_DIR = path.join(__dirname, 'public');
 const DATA_DIR = path.join(__dirname, 'data');
 const DB_FILE = path.join(DATA_DIR, 'db.json');
-const MAX_DURATION = 30; // hard cap on answer time
+const MAX_DURATION = 60; // hard cap on answer time (1 minute)
 
 /* ---------------------------------------------------------------- storage */
 function load() {
@@ -82,10 +83,35 @@ const deadline = q => q.openedAt + q.durationSec * 1000;
 function normAnswer(s) {
   return String(s || '').trim().toLowerCase().replace(/\s+/g, ' ').replace(/[.,!?;:'"]/g, '').trim();
 }
+// Levenshtein edit distance between two strings.
+function levenshtein(a, b) {
+  const m = a.length, n = b.length;
+  if (m === 0) return n;
+  if (n === 0) return m;
+  const dp = Array.from({ length: m + 1 }, (_, i) => [i, ...Array(n).fill(0)]);
+  for (let j = 0; j <= n; j++) dp[0][j] = j;
+  for (let i = 1; i <= m; i++) {
+    for (let j = 1; j <= n; j++) {
+      const cost = a[i - 1] === b[j - 1] ? 0 : 1;
+      dp[i][j] = Math.min(dp[i - 1][j] + 1, dp[i][j - 1] + 1, dp[i - 1][j - 1] + cost);
+    }
+  }
+  return dp[m][n];
+}
+// Fuzzy word match: two words are "close" if their edit distance is small.
+// Short words (≤4 chars): allow 1 typo. Longer words: allow 2 typos.
+function wordClose(a, b) {
+  if (a === b) return true;
+  const d = levenshtein(a, b);
+  const maxLen = Math.max(a.length, b.length);
+  if (maxLen <= 4) return d <= 1;
+  return d <= 2;
+}
 // Does the player's typed answer match the correct answer?
-// Order-independent: as long as the player writes the answer's words,
-// any arrangement counts as correct (e.g. "Mr azeez taofeek" matches
-// "taofeek azeez").
+// Order-independent AND typo-tolerant: as long as the player writes the
+// answer's words in any arrangement, with minor spelling mistakes, it counts
+// as correct (e.g. correct "dr arthur furst" matches "furst arthur" or
+// "fust arthur"). Only completely different spellings are rejected.
 function textMatches(player, correct) {
   const p = normAnswer(player);
   const c = normAnswer(correct);
@@ -97,9 +123,11 @@ function textMatches(player, correct) {
   const sortW = a => [...a].sort().join(' ');
   // Same set of words, different order.
   if (sortW(pw) === sortW(cw)) return true;
-  // Player wrote a subset of the answer's words (e.g. omitted a title like
-  // "Mr") — every word the player typed appears in the correct answer.
+  // Exact subset: every word the player typed appears in the correct answer.
   if (pw.length > 0 && pw.every(w => cw.includes(w))) return true;
+  // FUZZY subset: every player word fuzzy-matches some correct word.
+  // Allows minor typos (e.g. "fust" matches "furst", "arthur" matches "arthur").
+  if (pw.length > 0 && pw.every(w => cw.some(cw2 => wordClose(w, cw2)))) return true;
   // Allow partial: player wrote more detail but includes the answer.
   return p.includes(c) || c.includes(p);
 }
@@ -107,9 +135,9 @@ function textMatches(player, correct) {
 // Marks for a CORRECT answer, tiered by how quickly it was submitted.
 function pointsForCorrect(ms) {
   const t = ms / 1000;
-  if (t <= 5) return 15;
-  if (t <= 15) return 12;
-  return 10; // 15–30s window
+  if (t <= 10) return 15;   // 10 base + 5 speed bonus
+  if (t <= 30) return 10;   // 10 base, no bonus
+  return 5;                  // 30–60s window
 }
 
 /* Scoreboard is cached and invalidated on any change.
@@ -419,9 +447,8 @@ async function api(req, res, url) {
     needPlayer(id);
     const q = currentQ();
     if (!q || q.status !== 'live') fail('No question is live right now.');
-    // 30s answer window still applies, but the question does NOT auto-close —
-    // the host closes it when ready. Late answers are rejected but the board
-    // keeps showing the live question until the host closes it.
+    // 60s answer window applies; the question auto-closes after its max answer
+    // time. Late answers are rejected. The host can also close it manually.
     if (Date.now() >= deadline(q)) fail('Time is up for this question.');
     if (q.responses[id.playerId]) fail('You already answered this one.');
     const now = Date.now();
@@ -465,7 +492,7 @@ async function api(req, res, url) {
     needAdmin(id);
     const text = String(b.text || '').trim().slice(0, 400);
     const type = String(b.type || 'choice').trim();
-    const durationSec = clamp(Number(b.durationSec) || 30, 10, MAX_DURATION);
+    const durationSec = clamp(Number(b.durationSec) || 60, 10, MAX_DURATION);
     if (text.length < 5) fail('Write a question first.');
     if (type !== 'choice' && type !== 'text') fail('Invalid question type.');
 
@@ -617,6 +644,10 @@ setInterval(() => {
   req.on('timeout', () => { req.destroy(); });
   req.end();
 }, KEEPALIVE_INTERVAL);
+
+// Auto-close: the question closes automatically after its max answer time
+// (60s). Late answers are rejected. The host can also close it manually.
+setInterval(() => { if (autoClose()) broadcast(); }, 1000);
 
 server.listen(PORT, HOST, () => {
   console.log(`MoreGrow Pop Quiz running on http://${HOST}:${PORT}`);

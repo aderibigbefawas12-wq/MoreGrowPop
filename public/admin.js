@@ -216,7 +216,7 @@ function renderShell() {
   const root = $('app');
   root.innerHTML =
     `<div class="topbar">
-       <div class="brand"><span class="logo"><span>M</span></span><b>MoreGrow Pop Quiz</b><span class="tag host">Host Console</span></div>
+       <div class="brand"><span class="logo"><span>M</span></span><b>MoreGrow Pop Quiz</b><span class="brand-sub">FASCO AUTOMATION</span><span class="tag host">Host Console</span></div>
        <div class="topright">
          <span class="tag" id="liveTag">IDLE</span>
          <span class="chip" id="statsChip">—</span>
